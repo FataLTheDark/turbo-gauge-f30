@@ -26,8 +26,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +47,9 @@ import kotlin.math.sin
 private const val SEGMENT_COUNT = 32
 private const val START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
+
+/** Valori (in bar) da evidenziare come tacche principali sul quadrante. */
+private val MAJOR_BAR_VALUES = listOf(0f, 1f, 1.5f, 2f)
 
 /**
  * Quadrante boost "cockpit M": arco a segmenti discreti colorati lungo
@@ -66,6 +72,19 @@ fun GaugeScreen(
         animationSpec = tween(durationMillis = 150),
         label = "boostNeedle"
     )
+    val textMeasurer = rememberTextMeasurer()
+    val majorLabelStyle = TextStyle(
+        color = TextPrimary,
+        fontSize = 15.sp,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold
+    )
+    val minorLabelStyle = TextStyle(
+        color = TextMuted,
+        fontSize = 9.sp,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Normal
+    )
 
     Box(
         modifier = Modifier
@@ -81,8 +100,9 @@ fun GaugeScreen(
                 .fillMaxSize()
                 .padding(24.dp)
         ) {
-            val strokeWidth = size.minDimension * 0.06f
-            val radius = (size.minDimension - strokeWidth) / 2
+            val strokeWidth = size.minDimension * 0.055f
+            val labelMargin = size.minDimension * 0.09f
+            val radius = (size.minDimension - strokeWidth) / 2 - labelMargin
             val center = Offset(size.width / 2, size.height / 2)
             val fraction = ((animated - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
 
@@ -123,6 +143,48 @@ fun GaugeScreen(
             // Perno centrale rosso, come i tasti/dettagli M
             drawCircle(color = MRed, radius = strokeWidth * 0.34f, center = center)
             drawCircle(color = BgVoid, radius = strokeWidth * 0.14f, center = center)
+
+            // Numeri di pressione (bar) lungo il quadrante esterno: tacche
+            // principali (0 / 1 / 1.5 / 2, più grandi) e decimi intermedi
+            // (1.1, 1.2, 1.3, ... più piccoli) su tutto il range.
+            val labelRadius = radius + strokeWidth / 2 + labelMargin * 0.55f
+            val minBar = minKpa / 100f
+            val maxBar = maxKpa / 100f
+            val minTenth = Math.round(minBar * 10)
+            val maxTenth = Math.round(maxBar * 10)
+            val majorTenths = MAJOR_BAR_VALUES.map { Math.round(it * 10) }.toSet()
+
+            fun drawBarLabel(barValue: Float, style: TextStyle, text: String) {
+                val fraction = ((barValue * 100f - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
+                val layout = textMeasurer.measure(text, style)
+                val angleDeg = START_ANGLE + SWEEP_ANGLE * fraction
+                val angleRad = Math.toRadians(angleDeg.toDouble())
+                val point = Offset(
+                    x = (center.x + labelRadius * cos(angleRad)).toFloat(),
+                    y = (center.y + labelRadius * sin(angleRad)).toFloat()
+                )
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(
+                        x = point.x - layout.size.width / 2f,
+                        y = point.y - layout.size.height / 2f
+                    )
+                )
+            }
+
+            for (tenth in minTenth..maxTenth) {
+                val barValue = tenth / 10f
+                if (tenth in majorTenths) continue
+                drawBarLabel(barValue, minorLabelStyle, "%.1f".format(barValue))
+            }
+            for (majorValue in MAJOR_BAR_VALUES) {
+                val label = if (majorValue == majorValue.toInt().toFloat()) {
+                    majorValue.toInt().toString()
+                } else {
+                    "%.1f".format(majorValue)
+                }
+                drawBarLabel(majorValue, majorLabelStyle, label)
+            }
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
