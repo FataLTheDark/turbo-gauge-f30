@@ -24,6 +24,8 @@ import com.turbogauge.app.data.ConfigMessage
 @Composable
 fun SettingsScreen(
     currentConfig: ConfigMessage?,
+    currentHost: String,
+    onSaveHost: (String) -> Unit,
     onSaveAlarmThreshold: (Float) -> Unit,
     onSaveBaseline: (Float) -> Unit
 ) {
@@ -33,9 +35,29 @@ fun SettingsScreen(
     var baseline by remember(currentConfig) {
         mutableStateOf(currentConfig?.baseline_kpa?.toString() ?: "")
     }
+    var host by remember(currentHost) { mutableStateOf(currentHost) }
 
     Column(modifier = Modifier.padding(24.dp)) {
         Text(text = "Impostazioni")
+
+        Text(
+            text = "Connessione",
+            modifier = Modifier.padding(top = 16.dp)
+        )
+        OutlinedTextField(
+            value = host,
+            onValueChange = { host = it },
+            label = { Text("IP server (ESP32 o mock da banco)") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        )
+        Button(
+            onClick = { onSaveHost(host) },
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Text("Connetti")
+        }
 
         OutlinedTextField(
             value = alarmThreshold,

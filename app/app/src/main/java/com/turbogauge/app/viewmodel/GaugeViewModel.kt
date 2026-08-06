@@ -1,17 +1,31 @@
 package com.turbogauge.app.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.turbogauge.app.net.ConnectionState
 import com.turbogauge.app.net.TurboGaugeWebSocketClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-class GaugeViewModel : ViewModel() {
+private const val PREFS_NAME = "turbogauge_prefs"
+private const val KEY_HOST = "esp32_host"
+private const val DEFAULT_HOST = "192.168.4.1"
 
-    val client = TurboGaugeWebSocketClient()
+class GaugeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
+
+    private val savedHost = prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST
+
+    val client = TurboGaugeWebSocketClient(initialHost = savedHost)
 
     val connectionState = client.connectionState
     val telemetry = client.telemetry
     val config = client.config
+
+    private val _host = MutableStateFlow(savedHost)
+    val host: StateFlow<String> = _host.asStateFlow()
 
     fun connect() {
         client.start(viewModelScope)
@@ -23,6 +37,15 @@ class GaugeViewModel : ViewModel() {
 
     fun setBaseline(kpa: Float) {
         client.setConfig(baselineKpa = kpa)
+    }
+
+    /** Cambia il server a cui l'app si collega (es. ESP32 reale vs mock da banco sul PC). */
+    fun setHost(newHost: String) {
+        val trimmed = newHost.trim()
+        if (trimmed.isEmpty() || trimmed == _host.value) return
+        prefs.edit().putString(KEY_HOST, trimmed).apply()
+        _host.value = trimmed
+        client.changeHost(trimmed)
     }
 
     override fun onCleared() {

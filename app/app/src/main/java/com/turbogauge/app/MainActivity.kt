@@ -52,6 +52,7 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     val connectionState by viewModel.connectionState.collectAsState()
     val telemetry by viewModel.telemetry.collectAsState()
     val config by viewModel.config.collectAsState()
+    val host by viewModel.host.collectAsState()
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.connect()
@@ -68,6 +69,8 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
             if (showSettings) {
                 SettingsScreen(
                     currentConfig = config,
+                    currentHost = host,
+                    onSaveHost = { viewModel.setHost(it) },
                     onSaveAlarmThreshold = { viewModel.setAlarmThreshold(it) },
                     onSaveBaseline = { viewModel.setBaseline(it) }
                 )

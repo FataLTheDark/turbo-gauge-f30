@@ -26,13 +26,16 @@ import java.util.concurrent.TimeUnit
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
 
 /**
- * Client WebSocket verso l'ESP32 (SoftAP). Gestisce riconnessione
+ * Client WebSocket verso l'ESP32 (SoftAP) o verso il mock server da banco
+ * (vedi firmware/tools/mock_esp32_server.py). Gestisce riconnessione
  * automatica: se il collegamento cade, ritenta ogni RECONNECT_DELAY_MS.
  * Il default host/porta corrisponde all'IP del SoftAP dell'ESP32
- * (192.168.4.1), configurabile per test su rete diversa.
+ * (192.168.4.1); l'host è modificabile a runtime con changeHost() per
+ * puntare a un server diverso (es. il PC in fase di test) senza
+ * ricreare il client.
  */
 class TurboGaugeWebSocketClient(
-    private val host: String = "192.168.4.1",
+    initialHost: String = "192.168.4.1",
     private val port: Int = 80,
     private val path: String = "/ws"
 ) {
@@ -46,6 +49,9 @@ class TurboGaugeWebSocketClient(
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS) // WebSocket: nessun timeout letture
         .build()
+
+    @Volatile
+    private var host: String = initialHost
 
     private var webSocket: WebSocket? = null
     private var scope: CoroutineScope? = null
@@ -78,6 +84,15 @@ class TurboGaugeWebSocketClient(
         webSocket?.close(1000, "client stop")
         webSocket = null
         _connectionState.value = ConnectionState.DISCONNECTED
+    }
+
+    fun currentHost(): String = host
+
+    /** Cambia l'host a runtime e forza una riconnessione immediata verso il nuovo indirizzo. */
+    fun changeHost(newHost: String) {
+        if (newHost == host) return
+        host = newHost
+        webSocket?.close(1000, "host change")
     }
 
     fun setConfig(alarmThresholdKpa: Float? = null, baselineKpa: Float? = null) {

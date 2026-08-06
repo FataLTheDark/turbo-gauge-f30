@@ -1,0 +1,4 @@
+C:\Users\silvio\Desktop\Miei Progetti\turbo Gauge Digital\firmware\tools\mock_esp32_server.py:40: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+  clients: set[websockets.WebSocketServerProtocol] = set()
+C:\Users\silvio\Desktop\Miei Progetti\turbo Gauge Digital\firmware\tools\mock_esp32_server.py:61: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
+  async def handler(websocket: websockets.WebSocketServerProtocol) -> None:
