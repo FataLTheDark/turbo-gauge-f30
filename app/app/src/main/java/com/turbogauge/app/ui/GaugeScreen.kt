@@ -29,6 +29,7 @@ import com.turbogauge.app.ui.theme.NeonBg
 import com.turbogauge.app.ui.theme.NeonGreen
 import com.turbogauge.app.ui.theme.NeonOrange
 import com.turbogauge.app.ui.theme.NeonTitle
+import com.turbogauge.app.ui.theme.NeonTrackDim
 import com.turbogauge.app.ui.theme.NeonUnit
 import com.turbogauge.app.ui.theme.neonColorAt
 import kotlin.math.cos
@@ -95,7 +96,7 @@ fun GaugeScreen(
 
             for (i in 0 until TICK_COUNT) {
                 val tickFraction = i / (TICK_COUNT - 1).toFloat()
-                if (tickFraction > fraction) continue // buio, non disegnato affatto
+                val lit = tickFraction <= fraction
 
                 val angleDeg = START_ANGLE + anglePerTick * i
                 val angleRad = Math.toRadians(angleDeg.toDouble())
@@ -107,23 +108,34 @@ fun GaugeScreen(
                     (center.x + tickOuterRadius * cos(angleRad)).toFloat(),
                     (center.y + tickOuterRadius * sin(angleRad)).toFloat()
                 )
-                val color = neonColorAt(tickFraction)
 
-                // Glow: stessa tacca più larga e trasparente, sotto quella nitida.
-                drawLine(
-                    color = color.copy(alpha = 0.45f),
-                    start = from,
-                    end = to,
-                    strokeWidth = tickStrokeWidth * 2.6f,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = color,
-                    start = from,
-                    end = to,
-                    strokeWidth = tickStrokeWidth,
-                    cap = StrokeCap.Round
-                )
+                if (lit) {
+                    val color = neonColorAt(tickFraction)
+                    // Glow: stessa tacca più larga e trasparente, sotto quella nitida.
+                    drawLine(
+                        color = color.copy(alpha = 0.45f),
+                        start = from,
+                        end = to,
+                        strokeWidth = tickStrokeWidth * 2.6f,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = color,
+                        start = from,
+                        end = to,
+                        strokeWidth = tickStrokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                } else {
+                    // Tacca spenta: visibile ma tenue, così l'anello non sembra vuoto.
+                    drawLine(
+                        color = NeonTrackDim,
+                        start = from,
+                        end = to,
+                        strokeWidth = tickStrokeWidth * 0.7f,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
         }
 

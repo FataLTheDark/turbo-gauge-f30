@@ -68,6 +68,7 @@ val NeonOrange = Color(0xFFFF9142)
 val NeonGreen = Color(0xFF34D399)
 val NeonTitle = Color(0xFF9AA8FF)
 val NeonUnit = Color(0xFFE7E9F0)
+val NeonTrackDim = Color(0xFF2A2A32)
 
 private val neonStops = listOf(
     0f to NeonBlue,
