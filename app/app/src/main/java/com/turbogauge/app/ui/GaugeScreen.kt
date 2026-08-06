@@ -21,12 +21,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.turbogauge.app.R
 import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.GaugeAmber
 import com.turbogauge.app.ui.theme.GaugeAmberDim
@@ -45,8 +47,11 @@ private const val START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
 
 /** Valori (in bar) con tacca lunga + numero, come sui manometri meccanici da tuning. */
-private val MAJOR_BAR_VALUES = listOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f)
+private val MAJOR_BAR_VALUES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
 private const val MINOR_STEP_BAR = 0.1f
+
+/** Font "stile calcolatrice" (DSEG7 Classic, licenza SIL OFL) per il display digitale. */
+private val CalculatorFontFamily = FontFamily(Font(R.font.dseg7_classic_bold, FontWeight.Bold))
 
 /**
  * Quadrante boost in stile manometro meccanico analogico: ghiera cromata,
@@ -59,7 +64,7 @@ fun GaugeScreen(
     alarmActive: Boolean,
     connected: Boolean,
     minKpa: Float = 0f,
-    maxKpa: Float = 300f
+    maxKpa: Float = 200f
 ) {
     val target = (boostKpa ?: 0f).coerceIn(minKpa, maxKpa)
     val animated by animateFloatAsState(
@@ -76,9 +81,8 @@ fun GaugeScreen(
     )
     val digitalStyle = TextStyle(
         color = GaugeDigitalBlue,
-        fontSize = 22.sp,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold
+        fontSize = 24.sp,
+        fontFamily = CalculatorFontFamily
     )
     val faceCaptionStyle = TextStyle(
         color = GaugeAmber,
@@ -190,21 +194,20 @@ fun GaugeScreen(
                 )
             }
 
-            // Etichette fisse del quadrante
+            // Etichette fisse del quadrante, impilate in alto per lasciare libero
+            // l'angolo in basso a destra per il display digitale.
             val barLabel = textMeasurer.measure("BAR", faceCaptionStyle)
+            val barLabelTop = center.y - faceRadius * 0.32f - barLabel.size.height / 2f
             drawText(
                 textLayoutResult = barLabel,
-                topLeft = Offset(
-                    center.x - barLabel.size.width / 2f,
-                    center.y - faceRadius * 0.30f - barLabel.size.height / 2f
-                )
+                topLeft = Offset(center.x - barLabel.size.width / 2f, barLabelTop)
             )
             val turboLabel = textMeasurer.measure("TURBO", faceCaptionStyle)
             drawText(
                 textLayoutResult = turboLabel,
                 topLeft = Offset(
                     center.x - turboLabel.size.width / 2f,
-                    center.y + faceRadius * 0.62f
+                    barLabelTop + barLabel.size.height + 2f
                 )
             )
 
@@ -231,10 +234,19 @@ fun GaugeScreen(
             drawCircle(color = Color(0xFF1A1A1E), radius = faceRadius * 0.09f, center = center)
             drawCircle(color = needleColor, radius = faceRadius * 0.045f, center = center)
 
-            // Display digitale LED blu con il valore esatto
-            val digitalText = if (boostKpa != null) "%.2f".format(boostKpa / 100f) else "--.--"
+            // Display digitale LED blu con il valore esatto, in basso a destra
+            // (dove nei manometri di riferimento sta il display sotto la tacca alta).
+            // Punto invece di virgola: convenzione universale sui display a 7 segmenti.
+            val digitalText = if (boostKpa != null) {
+                String.format(java.util.Locale.US, "%.2f", boostKpa / 100f)
+            } else {
+                "--.--"
+            }
             val digitalLayout = textMeasurer.measure(digitalText, digitalStyle)
-            val digitalBoxCenter = Offset(center.x, center.y + faceRadius * 0.38f)
+            val digitalBoxCenter = Offset(
+                center.x + faceRadius * 0.20f,
+                center.y + faceRadius * 0.58f
+            )
             val boxWidth = digitalLayout.size.width + 28f
             val boxHeight = digitalLayout.size.height + 12f
             drawRoundRect(

@@ -2,3 +2,36 @@ C:\Users\silvio\Desktop\Miei Progetti\turbo Gauge Digital\firmware\tools\mock_es
   clients: set[websockets.WebSocketServerProtocol] = set()
 C:\Users\silvio\Desktop\Miei Progetti\turbo Gauge Digital\firmware\tools\mock_esp32_server.py:61: DeprecationWarning: websockets.WebSocketServerProtocol is deprecated
   async def handler(websocket: websockets.WebSocketServerProtocol) -> None:
+connection handler failed
+Traceback (most recent call last):
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\asyncio\windows_events.py", line 463, in finish_socket_func
+    return ov.getresult()
+           ~~~~~~~~~~~~^^
+OSError: [WinError 64] Il nome di rete specificato non è più disponibile
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\asyncio\proactor_events.py", line 286, in _loop_reading
+    length = fut.result()
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\asyncio\windows_events.py", line 807, in _poll
+    value = callback(transferred, key, ov)
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\asyncio\windows_events.py", line 467, in finish_socket_func
+    raise ConnectionResetError(*exc.args)
+ConnectionResetError: [WinError 64] Il nome di rete specificato non è più disponibile
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\site-packages\websockets\asyncio\server.py", line 747, in protocol_handler
+    await handler(connection)
+  File "C:\Users\silvio\Desktop\Miei Progetti\turbo Gauge Digital\firmware\tools\mock_esp32_server.py", line 66, in handler
+    async for raw in websocket:
+    ...<13 lines>...
+            await broadcast(current_config_message())
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\site-packages\websockets\asyncio\connection.py", line 236, in __aiter__
+    yield await self.recv()
+          ^^^^^^^^^^^^^^^^^
+  File "C:\Users\silvio\AppData\Local\Programs\Python\Python313\Lib\site-packages\websockets\asyncio\connection.py", line 316, in recv
+    raise self.protocol.close_exc from self.recv_exc
+websockets.exceptions.ConnectionClosedError: no close frame received or sent
