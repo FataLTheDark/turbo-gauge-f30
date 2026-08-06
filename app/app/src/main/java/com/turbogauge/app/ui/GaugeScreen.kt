@@ -63,7 +63,7 @@ fun GaugeScreen(
     boostKpa: Float?,
     alarmActive: Boolean,
     connected: Boolean,
-    minKpa: Float = -20f,
+    minKpa: Float = 0f,
     maxKpa: Float = 200f
 ) {
     val target = (boostKpa ?: 0f).coerceIn(minKpa, maxKpa)
