@@ -141,7 +141,7 @@ def build_gui() -> None:
         set_boost_kpa(v)
 
     slider = ttk.Scale(
-        root, from_=-20, to=200, orient="horizontal",
+        root, from_=0, to=300, orient="horizontal",
         variable=value_var, command=on_slide, length=360
     )
     slider.pack(pady=8)
@@ -154,7 +154,7 @@ def build_gui() -> None:
         value_var.set(v)
         on_slide()
 
-    for label, v in [("Idle (0)", 0), ("Mid (80)", 80), ("Overboost (150)", 150), ("Max (200)", 200)]:
+    for label, v in [("Idle (0)", 0), ("Mid (100)", 100), ("Warn 1.7bar (170)", 170), ("Max (300)", 300)]:
         tk.Button(preset_frame, text=label, command=lambda v=v: preset(v)).pack(side="left", padx=4)
 
     status_label = tk.Label(root, text="Server in avvio...", fg="gray")

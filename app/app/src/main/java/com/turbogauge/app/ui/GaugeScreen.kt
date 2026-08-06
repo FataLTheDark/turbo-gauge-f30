@@ -37,6 +37,7 @@ import com.turbogauge.app.ui.theme.GaugeDigitalBlue
 import com.turbogauge.app.ui.theme.GaugeFaceBlack
 import com.turbogauge.app.ui.theme.GaugeNeedleRed
 import com.turbogauge.app.ui.theme.SurfacePanel
+import com.turbogauge.app.ui.theme.needleColorForBar
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -219,15 +220,16 @@ fun GaugeScreen(
                 (center.x + faceRadius * 0.12f * cos(needleTailAngle)).toFloat(),
                 (center.y + faceRadius * 0.12f * sin(needleTailAngle)).toFloat()
             )
+            val needleColor = needleColorForBar(animated / 100f)
             drawLine(
-                color = GaugeNeedleRed,
+                color = needleColor,
                 start = needleTail,
                 end = needleEnd,
                 strokeWidth = faceRadius * 0.035f,
                 cap = StrokeCap.Round
             )
             drawCircle(color = Color(0xFF1A1A1E), radius = faceRadius * 0.09f, center = center)
-            drawCircle(color = GaugeNeedleRed, radius = faceRadius * 0.045f, center = center)
+            drawCircle(color = needleColor, radius = faceRadius * 0.045f, center = center)
 
             // Display digitale LED blu con il valore esatto
             val digitalText = if (boostKpa != null) "%.2f".format(boostKpa / 100f) else "--.--"

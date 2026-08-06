@@ -42,4 +42,14 @@ val GaugeBezelShadow = Color(0xFF3E4046)
 val GaugeAmber = Color(0xFFFF6A16)
 val GaugeAmberDim = Color(0xFF8A3D10)
 val GaugeNeedleRed = Color(0xFFFF3319)
+val GaugeNeedleFuchsia = Color(0xFFFF2FD1)
 val GaugeDigitalBlue = Color(0xFF3DD6FF)
+
+/**
+ * Colore dell'ago: fucsia in condizioni normali, transizione graduale al
+ * rosso man mano che il boost si avvicina/supera la soglia (default 1.7 bar).
+ */
+fun needleColorForBar(barValue: Float, warnStart: Float = 1.0f, warnEnd: Float = 1.7f): Color {
+    val t = ((barValue - warnStart) / (warnEnd - warnStart)).coerceIn(0f, 1f)
+    return androidx.compose.ui.graphics.lerp(GaugeNeedleFuchsia, GaugeNeedleRed, t)
+}
