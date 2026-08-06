@@ -63,9 +63,15 @@ fun GaugeScreen(
     boostKpa: Float?,
     alarmActive: Boolean,
     connected: Boolean,
+    alarmThresholdKpa: Float = 140f,
     minKpa: Float = 0f,
     maxKpa: Float = 200f
 ) {
+    // L'ago sfuma verso il rosso avvicinandosi alla soglia di allarme
+    // impostata dall'utente (non più un valore fisso): raggiunge il rosso
+    // pieno esattamente alla soglia, in coerenza con lo scatto di "OVERBOOST".
+    val needleWarnEnd = alarmThresholdKpa / 100f
+    val needleWarnStart = (needleWarnEnd - 0.7f).coerceAtLeast(minKpa / 100f)
     val target = (boostKpa ?: 0f).coerceIn(minKpa, maxKpa)
     val animated by animateFloatAsState(
         targetValue = target,
@@ -223,7 +229,7 @@ fun GaugeScreen(
                 (center.x + faceRadius * 0.12f * cos(needleTailAngle)).toFloat(),
                 (center.y + faceRadius * 0.12f * sin(needleTailAngle)).toFloat()
             )
-            val needleColor = needleColorForBar(animated / 100f)
+            val needleColor = needleColorForBar(animated / 100f, needleWarnStart, needleWarnEnd)
             drawLine(
                 color = needleColor,
                 start = needleTail,

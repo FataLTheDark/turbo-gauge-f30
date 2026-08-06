@@ -87,7 +87,8 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                 GaugeScreen(
                     boostKpa = telemetry?.boost()?.value,
                     alarmActive = telemetry?.alarm ?: false,
-                    connected = connectionState == ConnectionState.CONNECTED
+                    connected = connectionState == ConnectionState.CONNECTED,
+                    alarmThresholdKpa = config?.alarm_threshold_kpa ?: 140f
                 )
             }
         }

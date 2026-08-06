@@ -47,7 +47,8 @@ val GaugeDigitalBlue = Color(0xFF3DD6FF)
 
 /**
  * Colore dell'ago: fucsia in condizioni normali, transizione graduale al
- * rosso man mano che il boost si avvicina/supera la soglia (default 1.7 bar).
+ * rosso man mano che il boost si avvicina/supera warnEnd (in pratica la
+ * soglia di allarme impostata dall'utente, vedi GaugeScreen).
  */
 fun needleColorForBar(barValue: Float, warnStart: Float = 1.0f, warnEnd: Float = 1.7f): Color {
     val t = ((barValue - warnStart) / (warnEnd - warnStart)).coerceIn(0f, 1f)
