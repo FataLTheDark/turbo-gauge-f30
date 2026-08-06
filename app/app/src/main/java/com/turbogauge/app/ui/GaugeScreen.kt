@@ -17,15 +17,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.turbogauge.app.R
 import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.GaugeAmber
 import com.turbogauge.app.ui.theme.GaugeAmberDim
@@ -33,12 +38,10 @@ import com.turbogauge.app.ui.theme.GaugeBezelHighlight
 import com.turbogauge.app.ui.theme.GaugeBezelMid
 import com.turbogauge.app.ui.theme.GaugeBezelShadow
 import com.turbogauge.app.ui.theme.GaugeFaceBlack
-import com.turbogauge.app.ui.theme.MBlue
-import com.turbogauge.app.ui.theme.MRed
-import com.turbogauge.app.ui.theme.MViolet
 import com.turbogauge.app.ui.theme.SurfacePanel
 import com.turbogauge.app.ui.theme.needleColorForBar
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val START_ANGLE = 135f
@@ -74,6 +77,7 @@ fun GaugeScreen(
         label = "boostNeedle"
     )
     val textMeasurer = rememberTextMeasurer()
+    val mLogo = ImageBitmap.imageResource(id = R.drawable.bmw_m_logo)
     val majorLabelStyle = TextStyle(
         color = GaugeAmber,
         fontSize = 17.sp,
@@ -230,22 +234,18 @@ fun GaugeScreen(
             drawCircle(color = Color(0xFF1A1A1E), radius = faceRadius * 0.09f, center = center)
             drawCircle(color = needleColor, radius = faceRadius * 0.045f, center = center)
 
-            // Firma a tre strisce (blu/viola/rosso, ispirate ai colori M) sotto
-            // il perno dell'ago. Non è il logo M originale BMW (protetto da
-            // marchio) ma un richiamo astratto ai suoi colori.
-            val stripeHeight = faceRadius * 0.11f
-            val stripeWidth = faceRadius * 0.035f
-            val stripeGap = faceRadius * 0.028f
-            val stripeY = center.y + faceRadius * 0.20f
-            val stripeTotalWidth = stripeWidth * 3 + stripeGap * 2
-            val stripeStartX = center.x - stripeTotalWidth / 2f
-            listOf(MBlue, MViolet, MRed).forEachIndexed { i, color ->
-                drawRect(
-                    color = color,
-                    topLeft = Offset(stripeStartX + i * (stripeWidth + stripeGap), stripeY),
-                    size = Size(stripeWidth, stripeHeight)
-                )
-            }
+            // Logo M nello spazio vuoto in basso, sotto il perno dell'ago.
+            val logoWidth = faceRadius * 0.42f
+            val logoHeight = logoWidth * (mLogo.height.toFloat() / mLogo.width.toFloat())
+            val logoTopLeft = Offset(
+                center.x - logoWidth / 2f,
+                center.y + faceRadius * 0.50f
+            )
+            drawImage(
+                image = mLogo,
+                dstOffset = IntOffset(logoTopLeft.x.roundToInt(), logoTopLeft.y.roundToInt()),
+                dstSize = IntSize(logoWidth.roundToInt(), logoHeight.roundToInt())
+            )
         }
 
         // Stato connessione, sotto il quadrante: visibile solo quando NON
