@@ -129,7 +129,7 @@ fun GaugeScreen(
             MStripe()
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = if (boostKpa != null) "%.0f".format(boostKpa) else "––",
+                text = if (boostKpa != null) "%.2f".format(boostKpa / 100f) else "–.––",
                 color = TextPrimary,
                 fontSize = 58.sp,
                 fontFamily = FontFamily.Monospace,
@@ -137,7 +137,7 @@ fun GaugeScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "KPA BOOST",
+                text = "BAR BOOST",
                 color = TextMuted,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,

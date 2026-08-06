@@ -39,11 +39,13 @@ fun SettingsScreen(
     onSaveAlarmThreshold: (Float) -> Unit,
     onSaveBaseline: (Float) -> Unit
 ) {
+    // Il protocollo verso il server parla in kPa (vedi /docs/protocol.md);
+    // qui si mostra e si accetta input in bar, convertendo ai bordi.
     var alarmThreshold by remember(currentConfig) {
-        mutableStateOf(currentConfig?.alarm_threshold_kpa?.toString() ?: "")
+        mutableStateOf(currentConfig?.alarm_threshold_kpa?.let { "%.2f".format(it / 100f) } ?: "")
     }
     var baseline by remember(currentConfig) {
-        mutableStateOf(currentConfig?.baseline_kpa?.toString() ?: "")
+        mutableStateOf(currentConfig?.baseline_kpa?.let { "%.3f".format(it / 100f) } ?: "")
     }
     var host by remember(currentHost) { mutableStateOf(currentHost) }
 
@@ -71,25 +73,31 @@ fun SettingsScreen(
         OutlinedTextField(
             value = alarmThreshold,
             onValueChange = { alarmThreshold = it },
-            label = { Text("kPa boost relativo") },
+            label = { Text("bar boost relativo") },
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
-        AccentButton(text = "Salva soglia", onClick = { alarmThreshold.toFloatOrNull()?.let(onSaveAlarmThreshold) })
+        AccentButton(
+            text = "Salva soglia",
+            onClick = { alarmThreshold.toFloatOrNull()?.let { onSaveAlarmThreshold(it * 100f) } }
+        )
 
         SectionLabel("Calibrazione", topPadding = 28.dp)
         OutlinedTextField(
             value = baseline,
             onValueChange = { baseline = it },
-            label = { Text("Baseline atmosferica (kPa assoluti)") },
+            label = { Text("Baseline atmosferica (bar assoluti)") },
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
-        AccentButton(text = "Salva baseline", onClick = { baseline.toFloatOrNull()?.let(onSaveBaseline) })
+        AccentButton(
+            text = "Salva baseline",
+            onClick = { baseline.toFloatOrNull()?.let { onSaveBaseline(it * 100f) } }
+        )
 
         // Placeholder: qui in futuro l'elenco dei sensori aggiuntivi
         // (oil temp, AFR, ecc.) con relative soglie/config.
