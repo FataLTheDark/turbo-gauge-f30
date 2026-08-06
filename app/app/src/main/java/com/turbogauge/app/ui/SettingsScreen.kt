@@ -1,10 +1,14 @@
 package com.turbogauge.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,8 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.turbogauge.app.data.ConfigMessage
+import com.turbogauge.app.ui.theme.BgVoid
+import com.turbogauge.app.ui.theme.MBlue
+import com.turbogauge.app.ui.theme.TextMuted
+import com.turbogauge.app.ui.theme.TextPrimary
 
 /**
  * Impostazioni: soglia allarme overboost e baseline atmosferica di
@@ -37,63 +47,103 @@ fun SettingsScreen(
     }
     var host by remember(currentHost) { mutableStateOf(currentHost) }
 
-    Column(modifier = Modifier.padding(24.dp)) {
-        Text(text = "Impostazioni")
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgVoid)
+            .padding(24.dp)
+    ) {
+        SectionTitle("IMPOSTAZIONI")
 
-        Text(
-            text = "Connessione",
-            modifier = Modifier.padding(top = 16.dp)
-        )
+        SectionLabel("Connessione", topPadding = 20.dp)
         OutlinedTextField(
             value = host,
             onValueChange = { host = it },
             label = { Text("IP server (ESP32 o mock da banco)") },
+            colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
-        Button(
-            onClick = { onSaveHost(host) },
-            modifier = Modifier.padding(top = 8.dp)
-        ) {
-            Text("Connetti")
-        }
+        AccentButton(text = "Connetti", onClick = { onSaveHost(host) })
 
+        SectionLabel("Soglia allarme overboost", topPadding = 28.dp)
         OutlinedTextField(
             value = alarmThreshold,
             onValueChange = { alarmThreshold = it },
-            label = { Text("Soglia allarme (kPa boost relativo)") },
+            label = { Text("kPa boost relativo") },
+            colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp)
+                .padding(top = 8.dp)
         )
-        Button(
-            onClick = { alarmThreshold.toFloatOrNull()?.let(onSaveAlarmThreshold) },
-            modifier = Modifier.padding(top = 8.dp)
-        ) {
-            Text("Salva soglia")
-        }
+        AccentButton(text = "Salva soglia", onClick = { alarmThreshold.toFloatOrNull()?.let(onSaveAlarmThreshold) })
 
+        SectionLabel("Calibrazione", topPadding = 28.dp)
         OutlinedTextField(
             value = baseline,
             onValueChange = { baseline = it },
             label = { Text("Baseline atmosferica (kPa assoluti)") },
+            colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp)
+                .padding(top = 8.dp)
         )
-        Button(
-            onClick = { baseline.toFloatOrNull()?.let(onSaveBaseline) },
-            modifier = Modifier.padding(top = 8.dp)
-        ) {
-            Text("Salva baseline")
-        }
+        AccentButton(text = "Salva baseline", onClick = { baseline.toFloatOrNull()?.let(onSaveBaseline) })
 
         // Placeholder: qui in futuro l'elenco dei sensori aggiuntivi
         // (oil temp, AFR, ecc.) con relative soglie/config.
         Text(
-            text = "Sensori aggiuntivi: nessuno configurato",
+            text = "SENSORI AGGIUNTIVI: NESSUNO CONFIGURATO",
+            color = TextMuted,
+            fontSize = 11.sp,
+            letterSpacing = 1.5.sp,
             modifier = Modifier.padding(top = 32.dp)
         )
     }
 }
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        color = TextPrimary,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
+    )
+}
+
+@Composable
+private fun SectionLabel(text: String, topPadding: androidx.compose.ui.unit.Dp) {
+    Text(
+        text = text.uppercase(),
+        color = TextMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.5.sp,
+        modifier = Modifier.padding(top = topPadding)
+    )
+}
+
+@Composable
+private fun AccentButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = MBlue, contentColor = TextPrimary),
+        modifier = Modifier.padding(top = 10.dp)
+    ) {
+        Text(text)
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    focusedLabelColor = MBlue,
+    unfocusedLabelColor = TextMuted,
+    focusedBorderColor = MBlue,
+    unfocusedBorderColor = TextMuted,
+    cursorColor = MBlue,
+)

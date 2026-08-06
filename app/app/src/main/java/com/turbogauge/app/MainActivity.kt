@@ -8,7 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,11 +19,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.turbogauge.app.net.ConnectionState
 import com.turbogauge.app.service.ConnectionForegroundService
 import com.turbogauge.app.ui.GaugeScreen
 import com.turbogauge.app.ui.SettingsScreen
+import com.turbogauge.app.ui.theme.MBlue
+import com.turbogauge.app.ui.theme.TextPrimary
+import com.turbogauge.app.ui.theme.TurboGaugeTheme
 import com.turbogauge.app.viewmodel.GaugeViewModel
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +42,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme {
+            TurboGaugeTheme {
                 TurboGaugeApp()
             }
         }
@@ -60,7 +64,12 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { showSettings = !showSettings }) {
+            FloatingActionButton(
+                onClick = { showSettings = !showSettings },
+                containerColor = MBlue,
+                contentColor = TextPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+            ) {
                 Text(if (showSettings) "⬅" else "⚙")
             }
         }

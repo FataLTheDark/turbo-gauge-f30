@@ -6,18 +6,22 @@
     android:viewportHeight="108">
     <!-- Arco quadrante -->
     <path
-        android:strokeColor="#29B6F6"
+        android:strokeColor="#3A4150"
         android:strokeWidth="6"
         android:strokeLineCap="round"
         android:pathData="M32,70 A25,25 0 1 1 76,70" />
     <!-- Ago -->
     <path
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#F2F4F7"
         android:strokeWidth="4"
         android:strokeLineCap="round"
         android:pathData="M54,54 L70,40" />
     <!-- Perno centrale -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#E8112D"
         android:pathData="M54,54 m-3,0 a3,3 0 1 1 6,0 a3,3 0 1 1 -6,0" />
+    <!-- Firma a tre barre stile M -->
+    <path android:fillColor="#1E5FDE" android:pathData="M38,78 h4 v10 h-4 z" />
+    <path android:fillColor="#6E2CC7" android:pathData="M45,78 h4 v10 h-4 z" />
+    <path android:fillColor="#E8112D" android:pathData="M52,78 h4 v10 h-4 z" />
 </vector>
