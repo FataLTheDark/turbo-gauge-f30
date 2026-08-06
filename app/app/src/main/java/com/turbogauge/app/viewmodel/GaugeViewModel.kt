@@ -32,6 +32,23 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
     // boost resta sopra la soglia impostata in Impostazioni, si ferma non
     // appena rientra — nessuna logica extra qui, la UI reagisce allo stato.
 
+    // Modalità test/demo: uno slider in Impostazioni pilota il quadrante
+    // direttamente sul telefono, senza bisogno di ESP32 o mock da banco —
+    // comodo per mostrare l'app a qualcuno o provare l'animazione al volo.
+    private val _testModeEnabled = MutableStateFlow(false)
+    val testModeEnabled: StateFlow<Boolean> = _testModeEnabled.asStateFlow()
+
+    private val _testBoostKpa = MutableStateFlow(0f)
+    val testBoostKpa: StateFlow<Float> = _testBoostKpa.asStateFlow()
+
+    fun setTestMode(enabled: Boolean) {
+        _testModeEnabled.value = enabled
+    }
+
+    fun setTestBoostKpa(kpa: Float) {
+        _testBoostKpa.value = kpa
+    }
+
     fun connect() {
         client.start(viewModelScope)
     }

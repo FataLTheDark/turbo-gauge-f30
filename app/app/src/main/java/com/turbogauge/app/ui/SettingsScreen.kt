@@ -11,12 +11,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,7 +43,9 @@ fun SettingsScreen(
     currentHost: String,
     onSaveHost: (String) -> Unit,
     onSaveAlarmThreshold: (Float) -> Unit,
-    onSaveBaseline: (Float) -> Unit
+    onSaveBaseline: (Float) -> Unit,
+    testModeEnabled: Boolean,
+    onToggleTestMode: (Boolean) -> Unit
 ) {
     // Il protocollo verso il server parla in kPa (vedi /docs/protocol.md);
     // qui si mostra e si accetta input in bar, convertendo ai bordi.
@@ -60,7 +66,35 @@ fun SettingsScreen(
     ) {
         SectionTitle("IMPOSTAZIONI")
 
-        SectionLabel("Connessione", topPadding = 20.dp)
+        SectionLabel("Modalità test / demo", topPadding = 20.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        ) {
+            Text(
+                text = "Simula il boost sul telefono (niente ESP32/PC richiesti)",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = testModeEnabled,
+                onCheckedChange = onToggleTestMode,
+                colors = SwitchDefaults.colors(checkedThumbColor = MBlue, checkedTrackColor = MBlue.copy(alpha = 0.5f))
+            )
+        }
+        if (testModeEnabled) {
+            Text(
+                text = "Lo slider per pilotare il boost è accanto al quadrante nella schermata principale.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
+        SectionLabel("Connessione", topPadding = 28.dp)
         OutlinedTextField(
             value = host,
             onValueChange = { host = it },
