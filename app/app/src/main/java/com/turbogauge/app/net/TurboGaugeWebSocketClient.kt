@@ -45,11 +45,19 @@ class TurboGaugeWebSocketClient(
         private const val RECONNECT_DELAY_MS = 2000L
     }
 
-    // explicitNulls = false: senza questo, SetConfigCommand serializza anche i
-    // campi non impostati come "campo": null, e il firmware/mock ESP32 non se
-    // lo aspetta (può interpretarlo male o rifiutare il pacchetto).
+    // explicitNulls = false: i campi non impostati (es. baseline quando si
+    // salva solo la soglia) non vengono serializzati come "campo": null.
+    // encodeDefaults = true: senza questo, kotlinx.serialization omette i
+    // campi che hanno il valore di default — "cmd" ha sempre lo stesso
+    // default ("set_config"), quindi veniva *sempre* omesso dal JSON e il
+    // server non riconosceva mai il comando. Era il bug per cui "Salva"
+    // non salvava mai nulla, silenziosamente.
     @OptIn(ExperimentalSerializationApi::class)
-    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
+    }
 
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS) // WebSocket: nessun timeout letture
