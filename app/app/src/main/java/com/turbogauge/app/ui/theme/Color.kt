@@ -29,3 +29,17 @@ fun mStripeColorAt(t: Float): Color {
         androidx.compose.ui.graphics.lerp(MViolet, MRed, (clamped - 0.5f) / 0.5f)
     }
 }
+
+/**
+ * Palette "manometro meccanico": quadrante nero, ghiera cromata, tacche e
+ * numeri ambra/arancio, ago rosso, display digitale LED blu — ispirata ai
+ * boost gauge analogici da tuning (Defi/Prosport/RS-style).
+ */
+val GaugeFaceBlack = Color(0xFF07070A)
+val GaugeBezelHighlight = Color(0xFFF1F1F3)
+val GaugeBezelMid = Color(0xFFAEB0B8)
+val GaugeBezelShadow = Color(0xFF3E4046)
+val GaugeAmber = Color(0xFFFF6A16)
+val GaugeAmberDim = Color(0xFF8A3D10)
+val GaugeNeedleRed = Color(0xFFFF3319)
+val GaugeDigitalBlue = Color(0xFF3DD6FF)

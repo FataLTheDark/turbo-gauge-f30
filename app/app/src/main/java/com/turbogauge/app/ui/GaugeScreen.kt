@@ -5,21 +5,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -35,28 +28,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.ui.theme.BgVoid
-import com.turbogauge.app.ui.theme.MRed
+import com.turbogauge.app.ui.theme.GaugeAmber
+import com.turbogauge.app.ui.theme.GaugeAmberDim
+import com.turbogauge.app.ui.theme.GaugeBezelHighlight
+import com.turbogauge.app.ui.theme.GaugeBezelMid
+import com.turbogauge.app.ui.theme.GaugeBezelShadow
+import com.turbogauge.app.ui.theme.GaugeDigitalBlue
+import com.turbogauge.app.ui.theme.GaugeFaceBlack
+import com.turbogauge.app.ui.theme.GaugeNeedleRed
 import com.turbogauge.app.ui.theme.SurfacePanel
-import com.turbogauge.app.ui.theme.TextMuted
-import com.turbogauge.app.ui.theme.TextPrimary
-import com.turbogauge.app.ui.theme.TrackDim
-import com.turbogauge.app.ui.theme.mStripeColorAt
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val SEGMENT_COUNT = 32
 private const val START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
 
-/** Valori (in bar) da evidenziare come tacche principali sul quadrante. */
-private val MAJOR_BAR_VALUES = listOf(0f, 1f, 1.5f, 2f)
+/** Valori (in bar) con tacca lunga + numero, come sui manometri meccanici da tuning. */
+private val MAJOR_BAR_VALUES = listOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f)
+private const val MINOR_STEP_BAR = 0.1f
 
 /**
- * Quadrante boost "cockpit M": arco a segmenti discreti colorati lungo
- * la terna blu -> viola -> rosso (la posizione del colore lungo l'arco
- * è fissa; i segmenti si "accendono" fino al valore corrente, come nei
- * bar gauge digitali da cruscotto). Numero centrale in monospace,
- * ago sottile con perno rosso, firma a tre barre in stile M.
+ * Quadrante boost in stile manometro meccanico analogico: ghiera cromata,
+ * quadrante nero, tacche/numeri ambra, ago rosso, piccolo display digitale
+ * LED blu con il valore esatto (come i boost gauge da tuning Defi/Prosport).
  */
 @Composable
 fun GaugeScreen(
@@ -64,7 +58,7 @@ fun GaugeScreen(
     alarmActive: Boolean,
     connected: Boolean,
     minKpa: Float = 0f,
-    maxKpa: Float = 200f
+    maxKpa: Float = 300f
 ) {
     val target = (boostKpa ?: 0f).coerceIn(minKpa, maxKpa)
     val animated by animateFloatAsState(
@@ -74,185 +68,218 @@ fun GaugeScreen(
     )
     val textMeasurer = rememberTextMeasurer()
     val majorLabelStyle = TextStyle(
-        color = TextPrimary,
-        fontSize = 15.sp,
+        color = GaugeAmber,
+        fontSize = 17.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold
+    )
+    val digitalStyle = TextStyle(
+        color = GaugeDigitalBlue,
+        fontSize = 22.sp,
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold
     )
-    val minorLabelStyle = TextStyle(
-        color = TextMuted,
-        fontSize = 9.sp,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Normal
+    val faceCaptionStyle = TextStyle(
+        color = GaugeAmber,
+        fontSize = 13.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(colors = listOf(SurfacePanel, BgVoid))
-            ),
+            .background(Brush.radialGradient(colors = listOf(SurfacePanel, BgVoid))),
         contentAlignment = Alignment.Center
     ) {
         Canvas(
             modifier = Modifier
                 .aspectRatio(1f)
                 .fillMaxSize()
-                .padding(24.dp)
+                .padding(28.dp)
         ) {
-            val strokeWidth = size.minDimension * 0.055f
-            val labelMargin = size.minDimension * 0.09f
-            val radius = (size.minDimension - strokeWidth) / 2 - labelMargin
+            val outerRadius = size.minDimension / 2
             val center = Offset(size.width / 2, size.height / 2)
             val fraction = ((animated - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
 
-            val anglePerSegment = SWEEP_ANGLE / SEGMENT_COUNT
-            val segmentSweep = anglePerSegment * 0.68f
+            // Ghiera cromata: anello con gradiente per simulare la lucentezza del metallo.
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    listOf(
+                        GaugeBezelMid, GaugeBezelHighlight, GaugeBezelShadow,
+                        GaugeBezelMid, GaugeBezelHighlight, GaugeBezelShadow,
+                        GaugeBezelMid
+                    ),
+                    center = center
+                ),
+                radius = outerRadius,
+                center = center
+            )
+            drawCircle(color = GaugeBezelShadow, radius = outerRadius * 0.93f, center = center)
 
-            for (i in 0 until SEGMENT_COUNT) {
-                val segFraction = i / (SEGMENT_COUNT - 1).toFloat()
-                val lit = segFraction <= fraction
-                val color = if (lit) mStripeColorAt(segFraction) else TrackDim
-                val segStart = START_ANGLE + anglePerSegment * i
-                drawArc(
-                    color = color,
-                    startAngle = segStart,
-                    sweepAngle = segmentSweep,
-                    useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2, radius * 2),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                )
+            // Quadrante nero con leggera vignettatura.
+            val faceRadius = outerRadius * 0.88f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF16161A), GaugeFaceBlack),
+                    center = center - Offset(faceRadius * 0.25f, faceRadius * 0.3f),
+                    radius = faceRadius * 1.8f
+                ),
+                radius = faceRadius,
+                center = center
+            )
+
+            val tickOuterRadius = faceRadius * 0.93f
+            val majorTickInnerRadius = faceRadius * 0.74f
+            val minorTickInnerRadius = faceRadius * 0.83f
+            val labelRadius = faceRadius * 0.60f
+
+            val majorSet = MAJOR_BAR_VALUES.map { Math.round(it * 100) }.toSet()
+            val minTenth = Math.round(minKpa / 100f / MINOR_STEP_BAR)
+            val maxTenth = Math.round(maxKpa / 100f / MINOR_STEP_BAR)
+
+            fun angleForBar(barValue: Float): Double {
+                val f = ((barValue * 100f - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
+                return Math.toRadians((START_ANGLE + SWEEP_ANGLE * f).toDouble())
             }
 
-            // Ago
-            val needleAngleDeg = START_ANGLE + SWEEP_ANGLE * fraction
-            val needleAngleRad = Math.toRadians(needleAngleDeg.toDouble())
-            val needleLength = radius * 0.8f
-            val needleEnd = Offset(
-                x = (center.x + needleLength * cos(needleAngleRad)).toFloat(),
-                y = (center.y + needleLength * sin(needleAngleRad)).toFloat()
-            )
-            drawLine(
-                color = TextPrimary,
-                start = center,
-                end = needleEnd,
-                strokeWidth = strokeWidth * 0.18f,
-                cap = StrokeCap.Round
-            )
-            // Perno centrale rosso, come i tasti/dettagli M
-            drawCircle(color = MRed, radius = strokeWidth * 0.34f, center = center)
-            drawCircle(color = BgVoid, radius = strokeWidth * 0.14f, center = center)
+            // Tacche minori (senza numero)
+            for (t in minTenth..maxTenth) {
+                val barValue = t * MINOR_STEP_BAR
+                if (Math.round(barValue * 100) in majorSet) continue
+                val angle = angleForBar(barValue)
+                val from = Offset(
+                    (center.x + minorTickInnerRadius * cos(angle)).toFloat(),
+                    (center.y + minorTickInnerRadius * sin(angle)).toFloat()
+                )
+                val to = Offset(
+                    (center.x + tickOuterRadius * cos(angle)).toFloat(),
+                    (center.y + tickOuterRadius * sin(angle)).toFloat()
+                )
+                drawLine(GaugeAmberDim, from, to, strokeWidth = 3f, cap = StrokeCap.Round)
+            }
 
-            // Numeri di pressione (bar) lungo il quadrante esterno: tacche
-            // principali (0 / 1 / 1.5 / 2, più grandi) e decimi intermedi
-            // (1.1, 1.2, 1.3, ... più piccoli) su tutto il range.
-            val labelRadius = radius + strokeWidth / 2 + labelMargin * 0.55f
-            val minBar = minKpa / 100f
-            val maxBar = maxKpa / 100f
-            val minTenth = Math.round(minBar * 10)
-            val maxTenth = Math.round(maxBar * 10)
-            val majorTenths = MAJOR_BAR_VALUES.map { Math.round(it * 10) }.toSet()
+            // Tacche maggiori + numeri
+            for (barValue in MAJOR_BAR_VALUES) {
+                val angle = angleForBar(barValue)
+                val from = Offset(
+                    (center.x + majorTickInnerRadius * cos(angle)).toFloat(),
+                    (center.y + majorTickInnerRadius * sin(angle)).toFloat()
+                )
+                val to = Offset(
+                    (center.x + tickOuterRadius * cos(angle)).toFloat(),
+                    (center.y + tickOuterRadius * sin(angle)).toFloat()
+                )
+                drawLine(GaugeAmber, from, to, strokeWidth = 6f, cap = StrokeCap.Round)
 
-            fun drawBarLabel(barValue: Float, style: TextStyle, text: String) {
-                val fraction = ((barValue * 100f - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
-                val layout = textMeasurer.measure(text, style)
-                val angleDeg = START_ANGLE + SWEEP_ANGLE * fraction
-                val angleRad = Math.toRadians(angleDeg.toDouble())
+                val label = if (barValue == barValue.toInt().toFloat()) {
+                    "${barValue.toInt()}.0"
+                } else {
+                    "%.1f".format(barValue)
+                }
+                val layout = textMeasurer.measure(label, majorLabelStyle)
                 val point = Offset(
-                    x = (center.x + labelRadius * cos(angleRad)).toFloat(),
-                    y = (center.y + labelRadius * sin(angleRad)).toFloat()
+                    (center.x + labelRadius * cos(angle)).toFloat(),
+                    (center.y + labelRadius * sin(angle)).toFloat()
                 )
                 drawText(
                     textLayoutResult = layout,
-                    topLeft = Offset(
-                        x = point.x - layout.size.width / 2f,
-                        y = point.y - layout.size.height / 2f
-                    )
+                    topLeft = Offset(point.x - layout.size.width / 2f, point.y - layout.size.height / 2f)
                 )
             }
 
-            for (tenth in minTenth..maxTenth) {
-                val barValue = tenth / 10f
-                if (tenth in majorTenths) continue
-                drawBarLabel(barValue, minorLabelStyle, "%.1f".format(barValue))
-            }
-            for (majorValue in MAJOR_BAR_VALUES) {
-                val label = if (majorValue == majorValue.toInt().toFloat()) {
-                    majorValue.toInt().toString()
-                } else {
-                    "%.1f".format(majorValue)
-                }
-                drawBarLabel(majorValue, majorLabelStyle, label)
-            }
+            // Etichette fisse del quadrante
+            val barLabel = textMeasurer.measure("BAR", faceCaptionStyle)
+            drawText(
+                textLayoutResult = barLabel,
+                topLeft = Offset(
+                    center.x - barLabel.size.width / 2f,
+                    center.y - faceRadius * 0.30f - barLabel.size.height / 2f
+                )
+            )
+            val turboLabel = textMeasurer.measure("TURBO", faceCaptionStyle)
+            drawText(
+                textLayoutResult = turboLabel,
+                topLeft = Offset(
+                    center.x - turboLabel.size.width / 2f,
+                    center.y + faceRadius * 0.62f
+                )
+            )
+
+            // Ago rosso
+            val needleAngle = angleForBar(animated / 100f)
+            val needleLength = faceRadius * 0.80f
+            val needleEnd = Offset(
+                (center.x + needleLength * cos(needleAngle)).toFloat(),
+                (center.y + needleLength * sin(needleAngle)).toFloat()
+            )
+            val needleTailAngle = needleAngle + Math.PI
+            val needleTail = Offset(
+                (center.x + faceRadius * 0.12f * cos(needleTailAngle)).toFloat(),
+                (center.y + faceRadius * 0.12f * sin(needleTailAngle)).toFloat()
+            )
+            drawLine(
+                color = GaugeNeedleRed,
+                start = needleTail,
+                end = needleEnd,
+                strokeWidth = faceRadius * 0.035f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(color = Color(0xFF1A1A1E), radius = faceRadius * 0.09f, center = center)
+            drawCircle(color = GaugeNeedleRed, radius = faceRadius * 0.045f, center = center)
+
+            // Display digitale LED blu con il valore esatto
+            val digitalText = if (boostKpa != null) "%.2f".format(boostKpa / 100f) else "--.--"
+            val digitalLayout = textMeasurer.measure(digitalText, digitalStyle)
+            val digitalBoxCenter = Offset(center.x, center.y + faceRadius * 0.38f)
+            val boxWidth = digitalLayout.size.width + 28f
+            val boxHeight = digitalLayout.size.height + 12f
+            drawRoundRect(
+                color = Color(0xFF000000),
+                topLeft = Offset(digitalBoxCenter.x - boxWidth / 2f, digitalBoxCenter.y - boxHeight / 2f),
+                size = Size(boxWidth, boxHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+            )
+            drawRoundRect(
+                color = GaugeAmberDim,
+                topLeft = Offset(digitalBoxCenter.x - boxWidth / 2f, digitalBoxCenter.y - boxHeight / 2f),
+                size = Size(boxWidth, boxHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f),
+                style = Stroke(width = 2f)
+            )
+            drawText(
+                textLayoutResult = digitalLayout,
+                topLeft = Offset(
+                    digitalBoxCenter.x - digitalLayout.size.width / 2f,
+                    digitalBoxCenter.y - digitalLayout.size.height / 2f
+                )
+            )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            MStripe()
-            Spacer(modifier = Modifier.height(10.dp))
+        // Stato connessione / allarme, sotto il quadrante
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 20.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
             Text(
-                text = if (boostKpa != null) "%.2f".format(boostKpa / 100f) else "–.––",
-                color = TextPrimary,
-                fontSize = 58.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "BAR BOOST",
-                color = TextMuted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 3.sp
-            )
-            Text(
-                text = if (connected) "CONNESSO" else "IN ATTESA ESP32",
-                color = if (connected) mStripeColorAt(0.05f) else TextMuted,
-                fontSize = 11.sp,
+                text = when {
+                    alarmActive -> "OVERBOOST"
+                    connected -> "CONNESSO"
+                    else -> "IN ATTESA ESP32"
+                },
+                color = when {
+                    alarmActive -> GaugeNeedleRed
+                    connected -> GaugeDigitalBlue
+                    else -> GaugeAmberDim
+                },
+                fontSize = 12.sp,
                 letterSpacing = 2.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 10.dp)
+                textAlign = TextAlign.Center
             )
-            if (alarmActive) {
-                Text(
-                    text = "OVERBOOST",
-                    color = MRed,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 3.sp,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
         }
-    }
-}
-
-/** Firma visiva: tre barre in stile strisce M, blu / viola / rosso. */
-@Composable
-private fun MStripe() {
-    Row {
-        Box(
-            modifier = Modifier
-                .width(5.dp)
-                .height(16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(mStripeColorAt(0f))
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .width(5.dp)
-                .height(16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(mStripeColorAt(0.5f))
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .width(5.dp)
-                .height(16.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(mStripeColorAt(1f))
-        )
     }
 }
