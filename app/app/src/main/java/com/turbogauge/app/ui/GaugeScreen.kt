@@ -18,25 +18,24 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.turbogauge.app.R
 import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.GaugeAmber
 import com.turbogauge.app.ui.theme.GaugeAmberDim
 import com.turbogauge.app.ui.theme.GaugeBezelHighlight
 import com.turbogauge.app.ui.theme.GaugeBezelMid
 import com.turbogauge.app.ui.theme.GaugeBezelShadow
-import com.turbogauge.app.ui.theme.GaugeDigitalBlue
 import com.turbogauge.app.ui.theme.GaugeFaceBlack
+import com.turbogauge.app.ui.theme.MBlue
+import com.turbogauge.app.ui.theme.MRed
+import com.turbogauge.app.ui.theme.MViolet
 import com.turbogauge.app.ui.theme.SurfacePanel
 import com.turbogauge.app.ui.theme.needleColorForBar
 import kotlin.math.cos
@@ -48,9 +47,6 @@ private const val SWEEP_ANGLE = 270f
 /** Valori (in bar) con tacca lunga + numero, come sui manometri meccanici da tuning. */
 private val MAJOR_BAR_VALUES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
 private const val MINOR_STEP_BAR = 0.1f
-
-/** Font "stile calcolatrice" (DSEG7 Classic, licenza SIL OFL) per il display digitale. */
-private val CalculatorFontFamily = FontFamily(Font(R.font.dseg7_classic_bold, FontWeight.Bold))
 
 /**
  * Quadrante boost in stile manometro meccanico analogico: ghiera cromata,
@@ -83,11 +79,6 @@ fun GaugeScreen(
         fontSize = 17.sp,
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold
-    )
-    val digitalStyle = TextStyle(
-        color = GaugeDigitalBlue,
-        fontSize = 24.sp,
-        fontFamily = CalculatorFontFamily
     )
     val faceCaptionStyle = TextStyle(
         color = GaugeAmber,
@@ -239,41 +230,22 @@ fun GaugeScreen(
             drawCircle(color = Color(0xFF1A1A1E), radius = faceRadius * 0.09f, center = center)
             drawCircle(color = needleColor, radius = faceRadius * 0.045f, center = center)
 
-            // Display digitale LED blu con il valore esatto, in basso a destra
-            // (dove nei manometri di riferimento sta il display sotto la tacca alta).
-            // Punto invece di virgola: convenzione universale sui display a 7 segmenti.
-            val digitalText = if (boostKpa != null) {
-                String.format(java.util.Locale.US, "%.2f", boostKpa / 100f)
-            } else {
-                "--.--"
-            }
-            val digitalLayout = textMeasurer.measure(digitalText, digitalStyle)
-            val digitalBoxCenter = Offset(
-                center.x + faceRadius * 0.20f,
-                center.y + faceRadius * 0.58f
-            )
-            val boxWidth = digitalLayout.size.width + 28f
-            val boxHeight = digitalLayout.size.height + 12f
-            drawRoundRect(
-                color = Color(0xFF000000),
-                topLeft = Offset(digitalBoxCenter.x - boxWidth / 2f, digitalBoxCenter.y - boxHeight / 2f),
-                size = Size(boxWidth, boxHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
-            )
-            drawRoundRect(
-                color = GaugeAmberDim,
-                topLeft = Offset(digitalBoxCenter.x - boxWidth / 2f, digitalBoxCenter.y - boxHeight / 2f),
-                size = Size(boxWidth, boxHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f),
-                style = Stroke(width = 2f)
-            )
-            drawText(
-                textLayoutResult = digitalLayout,
-                topLeft = Offset(
-                    digitalBoxCenter.x - digitalLayout.size.width / 2f,
-                    digitalBoxCenter.y - digitalLayout.size.height / 2f
+            // Firma a tre strisce (blu/viola/rosso, ispirate ai colori M) sotto
+            // il perno dell'ago. Non è il logo M originale BMW (protetto da
+            // marchio) ma un richiamo astratto ai suoi colori.
+            val stripeHeight = faceRadius * 0.11f
+            val stripeWidth = faceRadius * 0.035f
+            val stripeGap = faceRadius * 0.028f
+            val stripeY = center.y + faceRadius * 0.20f
+            val stripeTotalWidth = stripeWidth * 3 + stripeGap * 2
+            val stripeStartX = center.x - stripeTotalWidth / 2f
+            listOf(MBlue, MViolet, MRed).forEachIndexed { i, color ->
+                drawRect(
+                    color = color,
+                    topLeft = Offset(stripeStartX + i * (stripeWidth + stripeGap), stripeY),
+                    size = Size(stripeWidth, stripeHeight)
                 )
-            )
+            }
         }
 
         // Stato connessione, sotto il quadrante: visibile solo quando NON
