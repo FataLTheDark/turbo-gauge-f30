@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,10 +60,7 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(onClick = { showSettings = !showSettings }) {
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Filled.Settings,
-                    contentDescription = "Impostazioni"
-                )
+                Text(if (showSettings) "⬅" else "⚙")
             }
         }
     ) { padding ->
