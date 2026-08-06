@@ -37,7 +37,6 @@ import com.turbogauge.app.ui.theme.GaugeBezelMid
 import com.turbogauge.app.ui.theme.GaugeBezelShadow
 import com.turbogauge.app.ui.theme.GaugeDigitalBlue
 import com.turbogauge.app.ui.theme.GaugeFaceBlack
-import com.turbogauge.app.ui.theme.GaugeNeedleRed
 import com.turbogauge.app.ui.theme.SurfacePanel
 import com.turbogauge.app.ui.theme.needleColorForBar
 import kotlin.math.cos
@@ -277,29 +276,25 @@ fun GaugeScreen(
             )
         }
 
-        // Stato connessione / allarme, sotto il quadrante
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = 20.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Text(
-                text = when {
-                    alarmActive -> "OVERBOOST"
-                    connected -> "CONNESSO"
-                    else -> "IN ATTESA ESP32"
-                },
-                color = when {
-                    alarmActive -> GaugeNeedleRed
-                    connected -> GaugeDigitalBlue
-                    else -> GaugeAmberDim
-                },
-                fontSize = 12.sp,
-                letterSpacing = 2.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
-            )
+        // Stato connessione, sotto il quadrante: visibile solo quando NON
+        // connesso (l'allarme è già segnalato dal colore dell'ago, non serve
+        // ripeterlo a testo; quando è tutto ok non c'è bisogno di dirlo).
+        if (!connected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 20.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Text(
+                    text = "DISCONNESSO",
+                    color = GaugeAmberDim,
+                    fontSize = 12.sp,
+                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
