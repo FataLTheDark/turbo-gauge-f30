@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -44,7 +45,11 @@ class TurboGaugeWebSocketClient(
         private const val RECONNECT_DELAY_MS = 2000L
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // explicitNulls = false: senza questo, SetConfigCommand serializza anche i
+    // campi non impostati come "campo": null, e il firmware/mock ESP32 non se
+    // lo aspetta (può interpretarlo male o rifiutare il pacchetto).
+    @OptIn(ExperimentalSerializationApi::class)
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS) // WebSocket: nessun timeout letture

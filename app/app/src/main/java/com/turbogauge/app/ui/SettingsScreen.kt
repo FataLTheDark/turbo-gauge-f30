@@ -84,7 +84,7 @@ fun SettingsScreen(
         )
         AccentButton(
             text = "Salva soglia",
-            onClick = { alarmThreshold.toFloatOrNull()?.let { onSaveAlarmThreshold(it * 100f) } }
+            onClick = { alarmThreshold.parseLocalizedFloat()?.let { onSaveAlarmThreshold(it * 100f) } }
         )
 
         SectionLabel("Calibrazione", topPadding = 28.dp)
@@ -99,7 +99,7 @@ fun SettingsScreen(
         )
         AccentButton(
             text = "Salva baseline",
-            onClick = { baseline.toFloatOrNull()?.let { onSaveBaseline(it * 100f) } }
+            onClick = { baseline.parseLocalizedFloat()?.let { onSaveBaseline(it * 100f) } }
         )
 
         // Placeholder: qui in futuro l'elenco dei sensori aggiuntivi
@@ -147,6 +147,14 @@ private fun AccentButton(text: String, onClick: () -> Unit) {
         Text(text)
     }
 }
+
+/**
+ * I campi mostrano i numeri col separatore decimale del locale (es. "1,40"
+ * in italiano), ma Float.toFloatOrNull() capisce solo il punto: senza
+ * questa normalizzazione il parsing falliva silenziosamente e "Salva"
+ * non salvava nulla se l'utente non toccava la virgola pre-compilata.
+ */
+private fun String.parseLocalizedFloat(): Float? = trim().replace(',', '.').toFloatOrNull()
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(

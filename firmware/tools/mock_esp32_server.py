@@ -72,10 +72,14 @@ async def handler(websocket: websockets.WebSocketServerProtocol) -> None:
             if cmd == "get_config":
                 await websocket.send(current_config_message())
             elif cmd == "set_config":
+                # I campi non impostati dal client possono essere assenti O
+                # presenti con valore null: in entrambi i casi vanno ignorati,
+                # non convertiti a float (altrimenti float(None) va in crash
+                # e la connessione cade senza nessun feedback lato app).
                 with state_lock:
-                    if "alarm_threshold_kpa" in data:
+                    if data.get("alarm_threshold_kpa") is not None:
                         state["alarm_threshold_kpa"] = float(data["alarm_threshold_kpa"])
-                    if "baseline_kpa" in data:
+                    if data.get("baseline_kpa") is not None:
                         state["baseline_kpa"] = float(data["baseline_kpa"])
                 await broadcast(current_config_message())
     finally:
