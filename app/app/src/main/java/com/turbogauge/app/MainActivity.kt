@@ -5,13 +5,18 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.turbogauge.app.net.ConnectionState
@@ -58,8 +64,26 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     val config by viewModel.config.collectAsState()
     val host by viewModel.host.collectAsState()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    LaunchedEffect(Unit) {
         viewModel.connect()
+    }
+
+    // Flash bianco a schermo intero in caso di overboost: cattura
+    // l'attenzione anche in un ambiente rumoroso come l'abitacolo. Lampeggia
+    // di continuo finché il boost resta sopra soglia, si ferma non appena
+    // rientra (il LaunchedEffect si ricrea a ogni cambio di alarmActive,
+    // cancellando il loop precedente).
+    val alarmActive = telemetry?.alarm ?: false
+    val flashAlpha = remember { Animatable(0f) }
+    LaunchedEffect(alarmActive) {
+        if (alarmActive) {
+            while (true) {
+                flashAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
+                flashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 220))
+            }
+        } else {
+            flashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 150))
+        }
     }
 
     Scaffold(
@@ -86,9 +110,17 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
             } else {
                 GaugeScreen(
                     boostKpa = telemetry?.boost()?.value,
-                    alarmActive = telemetry?.alarm ?: false,
+                    alarmActive = alarmActive,
                     connected = connectionState == ConnectionState.CONNECTED,
                     alarmThresholdKpa = config?.alarm_threshold_kpa ?: 140f
+                )
+            }
+
+            if (flashAlpha.value > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = flashAlpha.value))
                 )
             }
         }

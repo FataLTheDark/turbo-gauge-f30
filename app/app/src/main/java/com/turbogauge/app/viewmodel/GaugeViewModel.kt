@@ -27,6 +27,11 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
     private val _host = MutableStateFlow(savedHost)
     val host: StateFlow<String> = _host.asStateFlow()
 
+    // L'avviso overboost (flash bianco a schermo intero, vedi MainActivity)
+    // segue direttamente telemetry.alarm: lampeggia continuamente finché il
+    // boost resta sopra la soglia impostata in Impostazioni, si ferma non
+    // appena rientra — nessuna logica extra qui, la UI reagisce allo stato.
+
     fun connect() {
         client.start(viewModelScope)
     }

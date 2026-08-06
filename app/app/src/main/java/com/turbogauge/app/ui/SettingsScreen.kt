@@ -76,7 +76,7 @@ fun SettingsScreen(
         OutlinedTextField(
             value = alarmThreshold,
             onValueChange = { alarmThreshold = it },
-            label = { Text("bar boost relativo") },
+            label = { Text("bar boost relativo — oltre questo valore lo schermo lampeggia") },
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
