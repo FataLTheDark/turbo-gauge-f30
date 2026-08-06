@@ -17,31 +17,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.ui.theme.NeonBg
 import com.turbogauge.app.ui.theme.NeonGreen
 import com.turbogauge.app.ui.theme.NeonOrange
-import com.turbogauge.app.ui.theme.NeonMagenta
 import com.turbogauge.app.ui.theme.NeonTitle
-import com.turbogauge.app.ui.theme.NeonTrackDim
+import com.turbogauge.app.ui.theme.NeonUnit
 import com.turbogauge.app.ui.theme.neonColorAt
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val START_ANGLE = 135f
 private const val SWEEP_ANGLE = 270f
-private const val SEGMENT_COUNT = 40
+private const val TICK_COUNT = 44
 
 /**
- * Quadrante boost "digital neon": anello LED a gradiente viola/magenta/
- * arancio/blu che si riempie col boost, quadrante nero, numero centrale
- * con glow — ispirato ai boost gauge digitali stile P3/AEM.
+ * Quadrante boost "digital neon": tacche radiali a gradiente blu/viola/
+ * magenta/arancio che si accendono progressivamente col boost (il resto
+ * resta buio, non un binario spento), quadrante nero, numero con glow —
+ * ispirato ai boost gauge digitali stile P3/AEM.
  */
 @Composable
 fun GaugeScreen(
@@ -75,69 +76,80 @@ fun GaugeScreen(
             val center = Offset(size.width / 2, size.height / 2)
             val fraction = ((animated - minKpa) / (maxKpa - minKpa)).coerceIn(0f, 1f)
 
-            // Ghiera nera opaca, sottile rilievo per profondità.
-            drawCircle(color = Color(0xFF1C1C22), radius = outerRadius, center = center)
-            val faceRadius = outerRadius * 0.92f
+            // Ghiera nera opaca con un sottile bordo chiaro, come un
+            // bezel in plastica/metallo opaco.
+            drawCircle(color = Color(0xFF1A1A20), radius = outerRadius, center = center)
+            drawCircle(
+                color = Color(0xFF3A3A44),
+                radius = outerRadius,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = outerRadius * 0.012f)
+            )
+            val faceRadius = outerRadius * 0.90f
             drawCircle(color = NeonBg, radius = faceRadius, center = center)
 
-            val ringRadius = faceRadius * 0.90f
-            val strokeWidth = faceRadius * 0.075f
-            val anglePerSegment = SWEEP_ANGLE / SEGMENT_COUNT
-            val segmentSweep = anglePerSegment * 0.62f
+            val tickOuterRadius = faceRadius * 0.93f
+            val tickInnerRadius = faceRadius * 0.78f
+            val tickStrokeWidth = faceRadius * 0.045f
+            val anglePerTick = SWEEP_ANGLE / (TICK_COUNT - 1)
 
-            for (i in 0 until SEGMENT_COUNT) {
-                val segFraction = i / (SEGMENT_COUNT - 1).toFloat()
-                val lit = segFraction <= fraction
-                val segStart = START_ANGLE + anglePerSegment * i
+            for (i in 0 until TICK_COUNT) {
+                val tickFraction = i / (TICK_COUNT - 1).toFloat()
+                if (tickFraction > fraction) continue // buio, non disegnato affatto
 
-                if (lit) {
-                    val color = neonColorAt(segFraction)
-                    // Passata "glow": più larga e trasparente, sotto quella nitida.
-                    drawArc(
-                        color = color.copy(alpha = 0.35f),
-                        startAngle = segStart,
-                        sweepAngle = segmentSweep,
-                        useCenter = false,
-                        topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
-                        size = Size(ringRadius * 2, ringRadius * 2),
-                        style = Stroke(width = strokeWidth * 2.1f, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = color,
-                        startAngle = segStart,
-                        sweepAngle = segmentSweep,
-                        useCenter = false,
-                        topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
-                        size = Size(ringRadius * 2, ringRadius * 2),
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                } else {
-                    drawArc(
-                        color = NeonTrackDim,
-                        startAngle = segStart,
-                        sweepAngle = segmentSweep,
-                        useCenter = false,
-                        topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
-                        size = Size(ringRadius * 2, ringRadius * 2),
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-                }
+                val angleDeg = START_ANGLE + anglePerTick * i
+                val angleRad = Math.toRadians(angleDeg.toDouble())
+                val from = Offset(
+                    (center.x + tickInnerRadius * cos(angleRad)).toFloat(),
+                    (center.y + tickInnerRadius * sin(angleRad)).toFloat()
+                )
+                val to = Offset(
+                    (center.x + tickOuterRadius * cos(angleRad)).toFloat(),
+                    (center.y + tickOuterRadius * sin(angleRad)).toFloat()
+                )
+                val color = neonColorAt(tickFraction)
+
+                // Glow: stessa tacca più larga e trasparente, sotto quella nitida.
+                drawLine(
+                    color = color.copy(alpha = 0.45f),
+                    start = from,
+                    end = to,
+                    strokeWidth = tickStrokeWidth * 2.6f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = color,
+                    start = from,
+                    end = to,
+                    strokeWidth = tickStrokeWidth,
+                    cap = StrokeCap.Round
+                )
             }
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "TURBO BOOST",
+                text = "TURBO",
                 color = NeonTitle,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 3.sp,
-                fontFamily = FontFamily.SansSerif
+                fontFamily = FontFamily.SansSerif,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "BOOST",
+                color = NeonTitle,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                fontFamily = FontFamily.SansSerif,
+                textAlign = TextAlign.Center
             )
 
             val numberText = if (boostKpa != null) "%.1f".format(boostKpa / 100f) else "–.–"
             val numberStyle = TextStyle(
-                fontSize = 64.sp,
+                fontSize = 60.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.SansSerif
             )
@@ -148,21 +160,21 @@ fun GaugeScreen(
                     style = numberStyle,
                     color = NeonOrange,
                     modifier = Modifier
-                        .blur(radius = 22.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                        .padding(top = 6.dp)
+                        .blur(radius = 24.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        .padding(top = 4.dp)
                 )
                 Text(
                     text = numberText,
                     style = numberStyle,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     color = NeonOrange
                 )
             }
 
             Text(
                 text = "bar",
-                color = NeonMagenta,
-                fontSize = 16.sp,
+                color = NeonUnit,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = FontFamily.SansSerif
             )
@@ -182,7 +194,7 @@ fun GaugeScreen(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.sp,
                 fontFamily = FontFamily.SansSerif,
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
     }

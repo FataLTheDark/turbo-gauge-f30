@@ -57,26 +57,26 @@ fun needleColorForBar(barValue: Float, warnStart: Float = 1.0f, warnEnd: Float =
 
 /**
  * Palette "digital neon": quadrante nero, anello LED a gradiente
- * viola -> magenta -> arancio -> blu, numero centrale con glow —
- * ispirata ai boost gauge digitali stile P3/AEM.
+ * blu -> viola -> magenta -> arancio (basso -> alto boost), numero
+ * centrale con glow — ispirata ai boost gauge digitali stile P3/AEM.
  */
-val NeonBg = Color(0xFF07070A)
-val NeonPurple = Color(0xFF7B2FF7)
+val NeonBg = Color(0xFF08080C)
+val NeonBlue = Color(0xFF3B6BFF)
+val NeonPurple = Color(0xFF8A3BFF)
 val NeonMagenta = Color(0xFFE0299B)
-val NeonOrange = Color(0xFFFF7A33)
-val NeonBlue = Color(0xFF2F8CFF)
-val NeonTrackDim = Color(0xFF212127)
+val NeonOrange = Color(0xFFFF9142)
 val NeonGreen = Color(0xFF34D399)
-val NeonTitle = Color(0xFF7C8CFF)
+val NeonTitle = Color(0xFF9AA8FF)
+val NeonUnit = Color(0xFFE7E9F0)
 
 private val neonStops = listOf(
-    0f to NeonPurple,
-    0.33f to NeonMagenta,
-    0.66f to NeonOrange,
-    1f to NeonBlue
+    0f to NeonBlue,
+    0.35f to NeonPurple,
+    0.65f to NeonMagenta,
+    1f to NeonOrange
 )
 
-/** Interpola viola -> magenta -> arancio -> blu su t in [0,1], per l'anello LED. */
+/** Interpola blu -> viola -> magenta -> arancio su t in [0,1], per l'anello LED. */
 fun neonColorAt(t: Float): Color {
     val clamped = t.coerceIn(0f, 1f)
     for (i in 0 until neonStops.size - 1) {
