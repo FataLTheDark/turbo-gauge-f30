@@ -2,6 +2,7 @@ package com.turbogauge.app.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.turbogauge.app.data.BmwScanKind
 import com.turbogauge.app.data.Dyno
 import com.turbogauge.app.data.GaugeDefaults
 import com.turbogauge.app.data.PressureUnit
@@ -115,6 +116,36 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val targets = client.targets
+
+    // ===== Scanner BMW =====
+
+    val bmwScan = client.bmwScan
+
+    fun startBmwScan(kind: BmwScanKind) = client.startBmwScan(kind)
+
+    fun stopBmwScan() = client.stopBmwScan()
+
+    /**
+     * Testo da condividere: i codici che rispondono, più i valori che l'app
+     * legge già (giri, boost, temperature) per riconoscere a cosa corrispondono.
+     */
+    fun bmwScanReport(): String {
+        val scan = bmwScan.value
+        val t = telemetry.value
+        return buildString {
+            appendLine("Turbo Gauge $installedVersion - Scanner BMW (${scan.kind?.label ?: "-"})")
+            appendLine("Letti ${scan.done}/${scan.total}, rispondono ${scan.results.size}, muti ${scan.silent}")
+            appendLine(
+                "Ora: giri ${t?.rpm?.toInt() ?: "--"}, boost ${t?.boostKpa?.let { "%.1f kPa rel".format(it) } ?: "--"}, " +
+                    "acqua ${t?.coolantC?.toInt() ?: "--"} C, olio ${t?.oilC?.toInt() ?: "--"} C, " +
+                    "baro ${config.value.ecuBaroKpa?.toInt() ?: "--"} kPa"
+            )
+            appendLine()
+            scan.results.forEach { r ->
+                appendLine("22 ${r.didText}: ${r.hex}" + (r.firstWord?.let { "  ($it)" } ?: ""))
+            }
+        }
+    }
 
     // ===== Unità di misura e modalità notte =====
 

@@ -2,6 +2,7 @@ package com.turbogauge.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.WindowManager
 import androidx.compose.foundation.layout.heightIn
@@ -122,7 +123,9 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
 
     // Modalità notte: abbassa la luminosità della finestra (se la radio lo
     // permette) e, in ogni caso, scurisce tutto con un velo nero.
-    val activity = LocalContext.current as? Activity
+    val bmwScan by viewModel.bmwScan.collectAsState()
+    val context = LocalContext.current
+    val activity = context as? Activity
     LaunchedEffect(nightMode) {
         activity?.window?.let { window ->
             window.attributes = window.attributes.apply {
@@ -187,7 +190,17 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                     onInstallUpdate = { viewModel.installUpdate() },
                     units = units,
                     onPressureUnit = { viewModel.setPressureUnit(it) },
-                    onTemperatureUnit = { viewModel.setTemperatureUnit(it) }
+                    onTemperatureUnit = { viewModel.setTemperatureUnit(it) },
+                    bmwScan = bmwScan,
+                    onStartBmwScan = { viewModel.startBmwScan(it) },
+                    onStopBmwScan = { viewModel.stopBmwScan() },
+                    onShareBmwScan = {
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "Turbo Gauge - Scanner BMW")
+                            .putExtra(Intent.EXTRA_TEXT, viewModel.bmwScanReport())
+                        context.startActivity(Intent.createChooser(send, "Condividi risultati scanner"))
+                    }
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {

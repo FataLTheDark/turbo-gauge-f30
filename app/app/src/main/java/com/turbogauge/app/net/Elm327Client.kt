@@ -18,6 +18,10 @@ import com.turbogauge.app.data.Dyno
 import com.turbogauge.app.data.GaugeDefaults
 import com.turbogauge.app.data.ObdPids
 import com.turbogauge.app.data.RpmBoostLog
+import com.turbogauge.app.data.BmwDidResult
+import com.turbogauge.app.data.BmwDids
+import com.turbogauge.app.data.BmwScanKind
+import com.turbogauge.app.data.BmwScanState
 import com.turbogauge.app.data.TargetReadings
 import com.turbogauge.app.data.airMassPerStrokeMg
 import com.turbogauge.app.data.fuelMassPerStrokeMg
@@ -81,6 +85,10 @@ class Elm327Client(private val appContext: Context) {
         private const val BMW_OIL_INTERVAL_MS = 5000L
         private const val BMW_OIL_MIN_C = -40f
         private const val BMW_OIL_MAX_C = 160f
+
+        // Scanner BMW: codici per giro del ciclo e attesa massima per codice.
+        private const val BMW_SCAN_CHUNK = 12
+        private const val BMW_SCAN_TIMEOUT_MS = 250L
 
         private const val PID_COOLANT_TEMP = 0x05
         private const val PID_MAP = 0x0B
@@ -354,6 +362,10 @@ class Elm327Client(private val appContext: Context) {
             bmwOilAvailable = null
             bmwOilFailures = 0
             Dyno.connectionLost()
+            if (bmwScanQueue.isNotEmpty() || _bmwScan.value.running) {
+                bmwScanQueue.clear()
+                _bmwScan.value = _bmwScan.value.copy(running = false, message = "Scansione interrotta: dongle scollegato")
+            }
             publishTelemetry()
             if (running) Thread.sleep(RETRY_DELAY_MS)
         }
@@ -500,6 +512,9 @@ class Elm327Client(private val appContext: Context) {
                     readOilNext = !readOilNext
                 }
 
+                // Scanner BMW: un blocco di codici per giro, così il quadrante resta vivo.
+                if (bmwScanQueue.isNotEmpty()) runBmwScanChunk()
+
                 // Scansione completa: altri due PID a giro, a rotazione.
                 val scanList = _availablePids.value
                 if (fullScan && scanList.isNotEmpty()) {
@@ -616,6 +631,89 @@ class Elm327Client(private val appContext: Context) {
             publishConfig()
         }
         return valid
+    }
+
+    // ===== Scanner BMW (solo lettura) =====
+    // Interroga la centralina motore con "22 <codice>" per una lista di
+    // codici e raccoglie quelli che rispondono "62 <codice> ...". Gira dentro
+    // pollLoop a blocchi, perché il socket va usato da un solo thread.
+
+    private val _bmwScan = MutableStateFlow(BmwScanState())
+    val bmwScan: StateFlow<BmwScanState> = _bmwScan.asStateFlow()
+
+    /** Codici ancora da leggere; svuotata per fermare la scansione. */
+    private val bmwScanQueue = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+
+    fun startBmwScan(kind: BmwScanKind) {
+        if (_connectionState.value != ConnectionState.CONNECTED) {
+            _bmwScan.value = BmwScanState(message = "Collega prima il dongle ELM327 (quadro acceso o motore in moto)")
+            return
+        }
+        val dids = BmwDids.forKind(kind)
+        bmwScanQueue.clear()
+        bmwScanQueue.addAll(dids)
+        _bmwScan.value = BmwScanState(running = true, kind = kind, total = dids.size)
+    }
+
+    fun stopBmwScan() {
+        bmwScanQueue.clear()
+        _bmwScan.value = _bmwScan.value.copy(running = false, message = "Scansione fermata")
+    }
+
+    private fun runBmwScanChunk() {
+        val chunk = generateSequence { bmwScanQueue.poll() }.take(BMW_SCAN_CHUNK).toList()
+        if (chunk.isEmpty()) return
+        val found = mutableListOf<BmwDidResult>()
+        var silent = 0
+        try {
+            sendAt("ATCAF0", 300)
+            sendAt("ATSH6F1", 300)
+            sendAt("ATCRA612", 300)
+            for (did in chunk) {
+                when (val r = parseBmwResponse(did, sendAt("120322%04X000000".format(did), BMW_SCAN_TIMEOUT_MS))) {
+                    null -> silent++
+                    else -> r.data?.let { found += BmwDidResult(did, it) }
+                }
+            }
+        } finally {
+            sendAt("ATCRA", 300)
+            sendAt("ATSH7DF", 300)
+            sendAt("ATCAF1", 300)
+        }
+        val s = _bmwScan.value
+        if (!s.running) return
+        val done = s.done + chunk.size
+        val finished = bmwScanQueue.isEmpty()
+        _bmwScan.value = s.copy(
+            done = done,
+            results = s.results + found,
+            silent = s.silent + silent,
+            running = !finished,
+            message = if (finished) "Scansione finita: ${s.results.size + found.size} codici rispondono" else null
+        )
+    }
+
+    /** Esito di una lettura: data != null se positiva, data == null se la centralina ha risposto "no". */
+    private class BmwResponse(val data: IntArray?)
+
+    /**
+     * Risposta attesa (formattazione spenta, indirizzamento esteso):
+     * "F1 <PCI> 62 <codice> <dati...>" se c'è, "F1 03 7F 22 <motivo>" se no.
+     * Ritorna null se non è arrivato niente di riconoscibile.
+     */
+    private fun parseBmwResponse(did: Int, response: String): BmwResponse? {
+        val hex = response.uppercase().replace(WHITESPACE, "").replace(LINE_SEPARATORS, "")
+        val positive = "62%04X".format(did)
+        val at = hex.indexOf(positive)
+        if (at >= 0) {
+            val tail = hex.substring(at + positive.length).takeWhile { it.isDigit() || it in 'A'..'F' }
+            val bytes = tail.chunked(2).filter { it.length == 2 }.map { it.toInt(16) }
+            // Single frame: la lunghezza (PCI) sta nel byte prima di "62"; il resto è riempimento.
+            val pci = if (at >= 2) hex.substring(at - 2, at).toIntOrNull(16) else null
+            val dataLen = if (pci != null && pci in 3..7) pci - 3 else bytes.size
+            return BmwResponse(bytes.take(dataLen).toIntArray())
+        }
+        return if (hex.contains("7F22")) BmwResponse(null) else null
     }
 
     /** Rilegge il barometro (PID 01 33) se la baseline automatica è attiva. Ritorna true se il valore è cambiato. */

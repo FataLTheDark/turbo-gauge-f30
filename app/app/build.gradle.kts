@@ -27,8 +27,8 @@ android {
         minSdk = 26
         targetSdk = 34
         // Ogni release su GitHub: alzare entrambi e usare il tag "v<versionName>".
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
 
     signingConfigs {

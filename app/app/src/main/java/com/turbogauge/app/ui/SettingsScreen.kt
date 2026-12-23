@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.data.ConfigMessage
 import androidx.compose.foundation.layout.Arrangement
+import com.turbogauge.app.data.BmwScanKind
+import com.turbogauge.app.data.BmwScanState
 import com.turbogauge.app.data.PressureUnit
 import com.turbogauge.app.data.TemperatureUnit
 import com.turbogauge.app.data.Units
@@ -67,7 +69,11 @@ fun SettingsScreen(
     onInstallUpdate: () -> Unit,
     units: Units,
     onPressureUnit: (PressureUnit) -> Unit,
-    onTemperatureUnit: (TemperatureUnit) -> Unit
+    onTemperatureUnit: (TemperatureUnit) -> Unit,
+    bmwScan: BmwScanState,
+    onStartBmwScan: (BmwScanKind) -> Unit,
+    onStopBmwScan: () -> Unit,
+    onShareBmwScan: () -> Unit
 ) {
     // La config è salvata in kPa e °C; qui si mostra e si accetta input
     // nelle unità scelte. Chiavi sui singoli valori: gli aggiornamenti del
@@ -216,6 +222,14 @@ fun SettingsScreen(
                 currentConfig.bmwOilAvailable == false -> "Temperatura olio: non disponibile né sul PID standard né sul canale BMW."
                 else -> "Temperatura olio: in verifica…"
             }
+        )
+
+        SectionLabel("Scanner BMW (centralina motore)", topPadding = 28.dp)
+        BmwScannerSection(
+            state = bmwScan,
+            onStart = onStartBmwScan,
+            onStop = onStopBmwScan,
+            onShare = onShareBmwScan
         )
 
         SectionLabel("Calibrazione", topPadding = 28.dp)
