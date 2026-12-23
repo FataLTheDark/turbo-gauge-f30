@@ -1,10 +1,13 @@
 package com.turbogauge.app
 
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -37,27 +40,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.turbogauge.app.data.GaugeDefaults
+import com.turbogauge.app.data.kpaToBar
 import com.turbogauge.app.net.ConnectionState
 import com.turbogauge.app.service.ConnectionForegroundService
+import com.turbogauge.app.ui.AllDataDashboard
+import com.turbogauge.app.ui.DashboardPreset
+import com.turbogauge.app.ui.DynoDashboard
 import com.turbogauge.app.ui.GaugeScreen
+import com.turbogauge.app.ui.PresetTabs
+import com.turbogauge.app.ui.RpmBoostLogDashboard
 import com.turbogauge.app.ui.SettingsScreen
+import com.turbogauge.app.ui.TurboTempsDashboard
 import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.MBlue
 import com.turbogauge.app.ui.theme.TextMuted
 import com.turbogauge.app.ui.theme.TextPrimary
 import com.turbogauge.app.ui.theme.TurboGaugeTheme
 import com.turbogauge.app.viewmodel.GaugeViewModel
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+
+    private val requestBluetoothPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* se negato, la lista ELM327 in Impostazioni resta vuota */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val serviceIntent = Intent(this, ConnectionForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
+        // Serve per leggere/aprire il socket verso l'ELM327 accoppiato (vedi
+        // Elm327Client). Su Android < 12 non serve richiesta a runtime.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestBluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
         }
+
+        // Il servizio avvia la connessione e la tiene viva anche quando la radio passa ad altre app.
+        ConnectionForegroundService.start(this)
 
         setContent {
             TurboGaugeTheme {
@@ -74,25 +94,21 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     val connectionState by viewModel.connectionState.collectAsState()
     val telemetry by viewModel.telemetry.collectAsState()
     val config by viewModel.config.collectAsState()
-    val host by viewModel.host.collectAsState()
     val testModeEnabled by viewModel.testModeEnabled.collectAsState()
     val testBoostKpa by viewModel.testBoostKpa.collectAsState()
+    val preset by viewModel.preset.collectAsState()
+    val rpmBoostLog by viewModel.rpmBoostLog.collectAsState()
+    val availablePids by viewModel.availablePids.collectAsState()
+    val liveData by viewModel.liveData.collectAsState()
+    val selectedElm327Address by viewModel.selectedElm327Address.collectAsState()
+    val coldOilThresholdC by viewModel.coldOilThresholdC.collectAsState()
+    val dyno by viewModel.dyno.collectAsState()
 
-    LaunchedEffect(Unit) {
-        viewModel.connect()
-    }
-
-    val alarmThresholdKpa = config?.alarm_threshold_kpa ?: 140f
-
-    // In modalità test lo slider in Impostazioni pilota il quadrante al
-    // posto della telemetria reale — comodo per una demo senza ESP32/PC.
-    val displayedBoostKpa = if (testModeEnabled) testBoostKpa else telemetry?.boost()?.value
-    val alarmActive = if (testModeEnabled) {
-        testBoostKpa >= alarmThresholdKpa
-    } else {
-        telemetry?.alarm ?: false
-    }
-    val displayedConnected = if (testModeEnabled) true else connectionState == ConnectionState.CONNECTED
+    // In modalità test il client sostituisce già il boost col valore dello
+    // slider (allarme compreso): qui basta mostrare il quadrante come "attivo".
+    val boostKpa = telemetry?.boostKpa
+    val alarmActive = telemetry?.alarm ?: false
+    val displayedConnected = testModeEnabled || connectionState == ConnectionState.CONNECTED
 
     // Flash bianco a schermo intero in caso di overboost: cattura
     // l'attenzione anche in un ambiente rumoroso come l'abitacolo. Lampeggia
@@ -127,28 +143,70 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
             if (showSettings) {
                 SettingsScreen(
                     currentConfig = config,
-                    currentHost = host,
-                    onSaveHost = { viewModel.setHost(it) },
                     onSaveAlarmThreshold = { viewModel.setAlarmThreshold(it) },
-                    onSaveBaseline = { viewModel.setBaseline(it) },
+                    onSaveBaseline = { viewModel.setManualBaseline(it) },
+                    onToggleAutoBaseline = { viewModel.setAutoBaseline(it) },
+                    coldOilThresholdC = coldOilThresholdC,
+                    onSaveColdOilThreshold = { viewModel.setColdOilThreshold(it) },
                     testModeEnabled = testModeEnabled,
-                    onToggleTestMode = { viewModel.setTestMode(it) }
+                    onToggleTestMode = { viewModel.setTestMode(it) },
+                    pairedElm327Devices = { viewModel.pairedElm327Devices() },
+                    selectedElm327Address = selectedElm327Address,
+                    onSelectElm327Device = { viewModel.selectElm327Device(it) }
                 )
             } else {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        GaugeScreen(
-                            boostKpa = displayedBoostKpa,
-                            alarmActive = alarmActive,
-                            connected = displayedConnected,
-                            alarmThresholdKpa = alarmThresholdKpa
-                        )
-                    }
-                    if (testModeEnabled) {
-                        TestBoostSlider(
-                            testBoostKpa = testBoostKpa,
-                            onTestBoostChange = { viewModel.setTestBoostKpa(it) }
-                        )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    PresetTabs(selected = preset, onSelect = { viewModel.setPreset(it) })
+                    Row(modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            when (preset) {
+                                DashboardPreset.TURBO -> GaugeScreen(
+                                    boostKpa = boostKpa,
+                                    connected = displayedConnected,
+                                    alarmThresholdKpa = config.alarmThresholdKpa
+                                )
+                                DashboardPreset.TURBO_TEMPS -> TurboTempsDashboard(
+                                    boostKpa = boostKpa,
+                                    connected = displayedConnected,
+                                    alarmThresholdKpa = config.alarmThresholdKpa,
+                                    coolantC = telemetry?.coolantC,
+                                    oilC = telemetry?.oilC
+                                )
+                                DashboardPreset.LOG -> RpmBoostLogDashboard(
+                                    entries = rpmBoostLog,
+                                    liveRpm = telemetry?.rpm,
+                                    liveBoostKpa = boostKpa,
+                                    onReset = { viewModel.resetRpmBoostLog() }
+                                )
+                                DashboardPreset.DYNO -> DynoDashboard(
+                                    state = dyno,
+                                    speedSupported = config.speedSupported,
+                                    connected = connectionState == ConnectionState.CONNECTED,
+                                    onReset = { viewModel.resetDyno() }
+                                )
+                                DashboardPreset.ALL_DATA -> AllDataDashboard(
+                                    availablePids = availablePids,
+                                    liveData = liveData,
+                                    connected = connectionState == ConnectionState.CONNECTED
+                                )
+                            }
+                            // Olio sotto soglia: avviso in basso, nello spazio libero
+                            // sotto il quadrante. Senza lettura olio non compare.
+                            val oilC = telemetry?.oilC
+                            if (oilC != null && oilC < coldOilThresholdC) {
+                                ColdEngineWarning(
+                                    oilC = oilC,
+                                    thresholdC = coldOilThresholdC,
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                                )
+                            }
+                        }
+                        if (testModeEnabled && preset in listOf(DashboardPreset.TURBO, DashboardPreset.TURBO_TEMPS)) {
+                            TestBoostSlider(
+                                testBoostKpa = testBoostKpa,
+                                onTestBoostChange = { viewModel.setTestBoostKpa(it) }
+                            )
+                        }
                     }
                 }
             }
@@ -164,10 +222,32 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     }
 }
 
+/** Banner "Motore freddo, non tirare" con la temperatura olio attuale e quella da raggiungere. */
+@Composable
+private fun ColdEngineWarning(oilC: Float, thresholdC: Float, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "⚠️ MOTORE FREDDO, NON TIRARE ⚠️",
+            color = TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp
+        )
+        Text(
+            text = "Olio ${oilC.roundToInt()} °C · attendi ${thresholdC.roundToInt()} °C",
+            color = TextPrimary.copy(alpha = 0.85f),
+            fontSize = 13.sp
+        )
+    }
+}
+
 /**
  * Pannello di test accanto al quadrante: sposta lo slider fuori da
  * Impostazioni così chi guida/mostra l'app vede insieme il quadrante e
- * il controllo, comodo per una demo dal vivo senza ESP32/PC.
+ * il controllo, comodo per una demo dal vivo senza auto/dongle.
  */
 @Composable
 private fun TestBoostSlider(testBoostKpa: Float, onTestBoostChange: (Float) -> Unit) {
@@ -188,7 +268,7 @@ private fun TestBoostSlider(testBoostKpa: Float, onTestBoostChange: (Float) -> U
             letterSpacing = 2.sp
         )
         Text(
-            text = "%.2f bar".format(testBoostKpa / 100f),
+            text = "%.2f bar".format(testBoostKpa.kpaToBar()),
             color = TextPrimary,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
@@ -197,7 +277,7 @@ private fun TestBoostSlider(testBoostKpa: Float, onTestBoostChange: (Float) -> U
         Slider(
             value = testBoostKpa,
             onValueChange = onTestBoostChange,
-            valueRange = 0f..200f,
+            valueRange = GaugeDefaults.MIN_KPA..GaugeDefaults.MAX_KPA,
             colors = SliderDefaults.colors(
                 thumbColor = MBlue,
                 activeTrackColor = MBlue,

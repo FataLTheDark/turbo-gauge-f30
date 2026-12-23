@@ -1,7 +1,3 @@
-# PlatformIO
-firmware/.pio/
-firmware/.vscode/
-
 # Android / Gradle
 app/.gradle/
 app/build/
@@ -10,6 +6,9 @@ app/local.properties
 app/.idea/
 app/*.iml
 app/captures/
+
+# APK compilati (si distribuiscono dalle GitHub Release, non nel codice)
+*.apk
 
 # OS
 .DS_Store

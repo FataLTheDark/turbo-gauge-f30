@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Turbo Gauge</string>
     <string name="connection_notification_title">Turbo Gauge connesso</string>
-    <string name="connection_notification_text">In ascolto dati boost dall\'ESP32</string>
+    <string name="connection_notification_text">In ascolto dati boost dall\'ELM327</string>
 </resources>
