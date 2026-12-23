@@ -18,6 +18,9 @@ import com.turbogauge.app.data.Dyno
 import com.turbogauge.app.data.GaugeDefaults
 import com.turbogauge.app.data.ObdPids
 import com.turbogauge.app.data.RpmBoostLog
+import com.turbogauge.app.data.TargetReadings
+import com.turbogauge.app.data.airMassPerStrokeMg
+import com.turbogauge.app.data.fuelMassPerStrokeMg
 import com.turbogauge.app.data.TelemetryMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +86,13 @@ class Elm327Client(private val appContext: Context) {
         private const val PID_MAP = 0x0B
         private const val PID_RPM = 0x0C
         private const val PID_SPEED = 0x0D
+        private const val PID_MAF = 0x10
+        private const val PID_RAIL_GAUGE = 0x23
+        private const val PID_FUEL_RATE = 0x5E
+        private const val PID_MAF_SENSOR = 0x66
+        private const val PID_RAIL_CONTROL = 0x6D
+        private const val PID_BOOST_CONTROL = 0x70
+        private const val PID_VNT_CONTROL = 0x71
         private const val PID_BARO = 0x33
         private const val PID_OIL_TEMP = 0x5C
         private const val PID_MAP_EXTENDED = 0x87
@@ -90,6 +100,8 @@ class Elm327Client(private val appContext: Context) {
         private val LINE_SEPARATORS = Regex("[\\r\\n>]+")
         private val WHITESPACE = Regex("\\s+")
         private val HEX_LINE = Regex("[0-9A-F]+")
+        private val MULTI_FRAME_LENGTH = Regex("[0-9A-F]{3}")
+        private val MULTI_FRAME_LINE = Regex("[0-9A-F]:([0-9A-F]+)")
     }
 
     private val prefs: SharedPreferences =
@@ -144,6 +156,84 @@ class Elm327Client(private val appContext: Context) {
 
     fun setDynoMode(enabled: Boolean) {
         dynoMode = enabled
+    }
+
+    // Modalità "richiesto / reale": boost e rail comandati vs misurati, letti
+    // solo mentre quella schermata è aperta (sono PID lunghi, multi-frame).
+    @Volatile private var targetMode = false
+
+    fun setTargetMode(enabled: Boolean) {
+        targetMode = enabled
+    }
+
+    private val _targets = MutableStateFlow(TargetReadings())
+    val targets: StateFlow<TargetReadings> = _targets.asStateFlow()
+
+    /**
+     * Boost e rail a ogni ciclo (cambiano in fretta); VNT, aria e gasolio a
+     * ogni [readSlow], per non rallentare troppo la lettura del boost.
+     */
+    private fun readTargets(readSlow: Boolean) {
+        var t = _targets.value.copy(
+            requestedSupported = if (supportedPids == null) null
+            else supports(PID_BOOST_CONTROL) || supports(PID_RAIL_CONTROL) || supports(PID_VNT_CONTROL)
+        )
+        if (supports(PID_BOOST_CONTROL)) {
+            // A = sensori presenti (bit0 comandato A, bit1 misurato A); B-C comandato, D-E misurato, in 1/32 kPa assoluti.
+            requestLongPid(PID_BOOST_CONTROL)?.takeIf { it.size >= 5 }?.let { d ->
+                t = t.copy(
+                    boostRequestedKpa = if ((d[0] and 0x01) != 0) ((d[1] shl 8) or d[2]) / 32f - baselineKpa else null,
+                    boostActualKpa = if ((d[0] and 0x02) != 0) ((d[3] shl 8) or d[4]) / 32f - baselineKpa else null
+                )
+            }
+        } else {
+            t = t.copy(boostRequestedKpa = null, boostActualKpa = lastBoostKpa)
+        }
+        if (supports(PID_RAIL_CONTROL)) {
+            // A = sensori presenti (bit0 comandata A, bit1 misurata A); B-C comandata, D-E misurata, in 10 kPa.
+            requestLongPid(PID_RAIL_CONTROL)?.takeIf { it.size >= 5 }?.let { d ->
+                t = t.copy(
+                    railRequestedKpa = if ((d[0] and 0x01) != 0) ((d[1] shl 8) or d[2]) * 10f else null,
+                    railActualKpa = if ((d[0] and 0x02) != 0) ((d[3] shl 8) or d[4]) * 10f else null
+                )
+            }
+        } else if (supports(PID_RAIL_GAUGE)) {
+            requestPid(PID_RAIL_GAUGE)?.takeIf { it.size >= 2 }?.let { d ->
+                t = t.copy(railRequestedKpa = null, railActualKpa = ((d[0] shl 8) or d[1]) * 10f)
+            }
+        }
+        if (readSlow) {
+            if (supports(PID_VNT_CONTROL)) {
+                // A = sensori presenti (bit0 comandata A, bit1 reale A); B comandata, C reale, in 100/255 %.
+                requestLongPid(PID_VNT_CONTROL)?.takeIf { it.size >= 3 }?.let { d ->
+                    t = t.copy(
+                        vntRequestedPct = if ((d[0] and 0x01) != 0) d[1] * 100f / 255f else null,
+                        vntActualPct = if ((d[0] and 0x02) != 0) d[2] * 100f / 255f else null
+                    )
+                }
+            }
+            val rpm = lastRpm
+            if (rpm != null) {
+                readAirFlowGramsPerSecond()?.let { t = t.copy(airMassMg = airMassPerStrokeMg(it, rpm)) }
+                if (supports(PID_FUEL_RATE)) {
+                    requestPid(PID_FUEL_RATE)?.takeIf { it.size >= 2 }?.let { d ->
+                        t = t.copy(fuelMassMg = fuelMassPerStrokeMg(((d[0] shl 8) or d[1]) / 20f, rpm))
+                    }
+                }
+            }
+        }
+        _targets.value = t
+    }
+
+    /** Flusso aria in g/s: PID 01 66 (sensore A, 1/32 g/s) o, se manca, 01 10 (1/100 g/s). */
+    private fun readAirFlowGramsPerSecond(): Float? = when {
+        supports(PID_MAF_SENSOR) -> requestLongPid(PID_MAF_SENSOR)
+            ?.takeIf { it.size >= 3 && (it[0] and 0x01) != 0 }
+            ?.let { ((it[1] shl 8) or it[2]) / 32f }
+        supports(PID_MAF) -> requestPid(PID_MAF)
+            ?.takeIf { it.size >= 2 }
+            ?.let { ((it[0] shl 8) or it[1]) / 100f }
+        else -> null
     }
 
     // Ultime letture dei valori secondari (null se non supportati o non ancora letti).
@@ -260,6 +350,7 @@ class Elm327Client(private val appContext: Context) {
             lastCoolantC = null
             lastOilC = null
             _liveData.value = emptyMap()
+            _targets.value = TargetReadings()
             bmwOilAvailable = null
             bmwOilFailures = 0
             Dyno.connectionLost()
@@ -361,7 +452,7 @@ class Elm327Client(private val appContext: Context) {
             return false
         }
         supportedPids = found
-        _availablePids.value = found.filterNot { ObdPids.isBitmap(it) }.sorted()
+        _availablePids.value = ObdPids.displayable(found)
         useExtendedMap = supports(PID_MAP_EXTENDED) && readExtendedMapKpa() != null
         refreshBaro()
         publishConfig()
@@ -391,8 +482,11 @@ class Elm327Client(private val appContext: Context) {
                     }
                 }
 
+                val slowTick = supportedPids != null && cycleStart - lastSlowRead >= SLOW_PID_INTERVAL_MS
+                if (targetMode && supportedPids != null) readTargets(readSlow = slowTick)
+
                 // Una temperatura per volta, a intervalli: cambiano lentamente.
-                if (supportedPids != null && cycleStart - lastSlowRead >= SLOW_PID_INTERVAL_MS) {
+                if (slowTick) {
                     lastSlowRead = cycleStart
                     if (readOilNext && supports(PID_OIL_TEMP)) {
                         lastOilC = readTemperatureC(PID_OIL_TEMP)
@@ -446,6 +540,13 @@ class Elm327Client(private val appContext: Context) {
     // ===== Letture OBD-II =====
 
     private fun requestPid(pid: Int, timeoutMs: Long = PID_TIMEOUT_MS) = requestPid("%02X".format(pid), timeoutMs)
+
+    /**
+     * PID lunghi (più frame CAN): senza il suffisso "1", che su alcuni ELM327
+     * fa chiudere la lettura dopo il primo frame e tronca la risposta.
+     */
+    private fun requestLongPid(pid: Int): IntArray? =
+        requestPid("%02X".format(pid), PID_TIMEOUT_MS, allowSingleResponse = false)
 
     /** PID 01 0B: un byte, kPa assoluti (SAE J1979). */
     private fun readMapKpa(): Float? = requestPid(PID_MAP)?.firstOrNull()?.toFloat()
@@ -540,10 +641,11 @@ class Elm327Client(private val appContext: Context) {
      * Invia una richiesta in modalità 01 e ritorna i byte dati della risposta
      * (dopo "41 <pid>"), o null se la centralina non risponde/non supporta il PID.
      */
-    private fun requestPid(pid: String, timeoutMs: Long = PID_TIMEOUT_MS): IntArray? {
-        var command = "01$pid" + if (singleResponseSuffix) "1" else ""
+    private fun requestPid(pid: String, timeoutMs: Long = PID_TIMEOUT_MS, allowSingleResponse: Boolean = true): IntArray? {
+        val useSuffix = singleResponseSuffix && allowSingleResponse
+        var command = "01$pid" + if (useSuffix) "1" else ""
         var response = sendAt(command, timeoutMs)
-        if (singleResponseSuffix && response.contains('?')) {
+        if (useSuffix && response.contains('?')) {
             singleResponseSuffix = false
             command = "01$pid"
             response = sendAt(command, timeoutMs)
@@ -551,12 +653,29 @@ class Elm327Client(private val appContext: Context) {
         // Una riga per centralina; con ATS0 niente spazi, ma si tollerano comunque.
         // Le righe di testo (eco, "SEARCHING...", "NO DATA") non sono esadecimali e vengono scartate.
         val prefix = "41$pid"
-        val line = response.uppercase()
+        val lines = response.uppercase()
             .split(LINE_SEPARATORS)
             .map { it.replace(WHITESPACE, "") }
-            .firstOrNull { it.startsWith(prefix) && it.matches(HEX_LINE) && it.length % 2 == 0 }
+        val line = joinMultiFrame(lines)?.takeIf { it.startsWith(prefix) }
+            ?: lines.firstOrNull { it.startsWith(prefix) && it.matches(HEX_LINE) && it.length % 2 == 0 }
             ?: return null
         return line.substring(prefix.length).chunked(2).map { it.toInt(16) }.toIntArray()
+    }
+
+    /**
+     * Risposte più lunghe di un frame CAN (es. PID 6D e 70): l'ELM327 le
+     * stampa come "00D" (numero di byte) seguito da righe "0:…", "1:…", ...
+     * Le ricompone in un'unica stringa esadecimale lunga quanto dichiarato,
+     * o null se la risposta non è in questo formato.
+     */
+    private fun joinMultiFrame(lines: List<String>): String? {
+        val lengthIndex = lines.indexOfFirst { it.matches(MULTI_FRAME_LENGTH) }
+        if (lengthIndex < 0) return null
+        val byteCount = lines[lengthIndex].toInt(16)
+        val joined = lines.drop(lengthIndex + 1)
+            .mapNotNull { MULTI_FRAME_LINE.matchEntire(it)?.groupValues?.get(1) }
+            .joinToString("")
+        return joined.takeIf { it.length >= byteCount * 2 }?.substring(0, byteCount * 2)
     }
 
     /** Invia un comando AT/PID e legge la risposta fino al prompt '>' dell'ELM327. */

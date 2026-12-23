@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.turbogauge.app.data.Dyno
 import com.turbogauge.app.data.GaugeDefaults
+import com.turbogauge.app.data.PressureUnit
 import com.turbogauge.app.data.RpmBoostLog
+import com.turbogauge.app.data.TemperatureUnit
+import com.turbogauge.app.data.Units
 import com.turbogauge.app.net.APP_PREFS_NAME
 import com.turbogauge.app.net.TurboGaugeConnectionManager
 import com.turbogauge.app.ui.DashboardPreset
@@ -28,6 +31,10 @@ sealed interface UpdateState {
 
 private const val KEY_PRESET = "dashboard_preset"
 private const val KEY_COLD_OIL_THRESHOLD = "cold_oil_threshold_c"
+private const val KEY_PRESSURE_UNIT = "pressure_unit"
+private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
+private const val KEY_NIGHT_MODE = "night_mode"
+private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
 
 /**
  * Stato della schermata principale. Il client ELM327 è condiviso a
@@ -100,10 +107,43 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
         applyPresetPolling(preset)
     }
 
-    /** Letture extra che servono solo a certi preset: tutti i PID o la velocità per il dyno. */
+    /** Letture extra che servono solo a certi preset: tutti i PID, la velocità per il dyno, richiesto/reale. */
     private fun applyPresetPolling(preset: DashboardPreset) {
         client.setFullScan(preset == DashboardPreset.ALL_DATA)
         client.setDynoMode(preset == DashboardPreset.DYNO)
+        client.setTargetMode(preset == DashboardPreset.TARGET)
+    }
+
+    val targets = client.targets
+
+    // ===== Unità di misura e modalità notte =====
+
+    private val _units = MutableStateFlow(
+        Units(
+            pressure = runCatching { PressureUnit.valueOf(prefs.getString(KEY_PRESSURE_UNIT, null)!!) }
+                .getOrDefault(PressureUnit.BAR),
+            temperature = runCatching { TemperatureUnit.valueOf(prefs.getString(KEY_TEMPERATURE_UNIT, null)!!) }
+                .getOrDefault(TemperatureUnit.CELSIUS)
+        )
+    )
+    val units: StateFlow<Units> = _units.asStateFlow()
+
+    fun setPressureUnit(unit: PressureUnit) {
+        _units.value = _units.value.copy(pressure = unit)
+        prefs.edit().putString(KEY_PRESSURE_UNIT, unit.name).apply()
+    }
+
+    fun setTemperatureUnit(unit: TemperatureUnit) {
+        _units.value = _units.value.copy(temperature = unit)
+        prefs.edit().putString(KEY_TEMPERATURE_UNIT, unit.name).apply()
+    }
+
+    private val _nightMode = MutableStateFlow(prefs.getBoolean(KEY_NIGHT_MODE, false))
+    val nightMode: StateFlow<Boolean> = _nightMode.asStateFlow()
+
+    fun toggleNightMode() {
+        _nightMode.value = !_nightMode.value
+        prefs.edit().putBoolean(KEY_NIGHT_MODE, _nightMode.value).apply()
     }
 
     init {
@@ -132,6 +172,22 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         checkForUpdates()
+    }
+
+    // "Cosa c'è di nuovo": dopo un aggiornamento mostra una volta le note della
+    // release installata. Senza rete si riprova al prossimo avvio.
+    private val _whatsNew = MutableStateFlow<String?>(null)
+    val whatsNew: StateFlow<String?> = _whatsNew.asStateFlow()
+
+    init {
+        if (prefs.getString(KEY_LAST_SEEN_VERSION, null) != installedVersion) {
+            viewModelScope.launch { _whatsNew.value = updater.notesForInstalled() }
+        }
+    }
+
+    fun dismissWhatsNew() {
+        _whatsNew.value = null
+        prefs.edit().putString(KEY_LAST_SEEN_VERSION, installedVersion).apply()
     }
 
     fun checkForUpdates() {

@@ -31,6 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.data.ConfigMessage
+import androidx.compose.foundation.layout.Arrangement
+import com.turbogauge.app.data.PressureUnit
+import com.turbogauge.app.data.TemperatureUnit
+import com.turbogauge.app.data.Units
 import com.turbogauge.app.data.barToKpa
 import com.turbogauge.app.data.kpaToBar
 import com.turbogauge.app.ui.theme.BgVoid
@@ -60,19 +64,24 @@ fun SettingsScreen(
     installedVersion: String,
     updateState: UpdateState,
     onCheckUpdates: () -> Unit,
-    onInstallUpdate: () -> Unit
+    onInstallUpdate: () -> Unit,
+    units: Units,
+    onPressureUnit: (PressureUnit) -> Unit,
+    onTemperatureUnit: (TemperatureUnit) -> Unit
 ) {
-    // La config è salvata in kPa; qui si mostra e si accetta input in bar.
-    // Chiavi sui singoli valori: gli aggiornamenti del barometro non devono
-    // cancellare quello che si sta scrivendo negli altri campi.
-    var alarmThreshold by remember(currentConfig.alarmThresholdKpa) {
-        mutableStateOf("%.2f".format(currentConfig.alarmThresholdKpa.kpaToBar()))
+    // La config è salvata in kPa e °C; qui si mostra e si accetta input
+    // nelle unità scelte. Chiavi sui singoli valori: gli aggiornamenti del
+    // barometro non devono cancellare quello che si sta scrivendo negli altri campi.
+    val pressure = units.pressure
+    val temperature = units.temperature
+    var alarmThreshold by remember(currentConfig.alarmThresholdKpa, pressure) {
+        mutableStateOf(pressure.number(currentConfig.alarmThresholdKpa))
     }
     var baseline by remember(currentConfig.manualBaselineKpa) {
         mutableStateOf("%.3f".format(currentConfig.manualBaselineKpa.kpaToBar()))
     }
-    var coldOilThreshold by remember(coldOilThresholdC) {
-        mutableStateOf(coldOilThresholdC.roundToInt().toString())
+    var coldOilThreshold by remember(coldOilThresholdC, temperature) {
+        mutableStateOf(temperature.number(coldOilThresholdC))
     }
 
     Column(
@@ -112,11 +121,22 @@ fun SettingsScreen(
             )
         }
 
+        SectionLabel("Unità di misura", topPadding = 28.dp)
+        Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PressureUnit.entries.forEach { unit ->
+                SelectableButton(selected = unit == pressure, onClick = { onPressureUnit(unit) }) { Text(unit.label) }
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            TemperatureUnit.entries.forEach { unit ->
+                SelectableButton(selected = unit == temperature, onClick = { onTemperatureUnit(unit) }) { Text(unit.label) }
+            }
+        }
+
         SectionLabel("Soglia allarme overboost", topPadding = 28.dp)
         OutlinedTextField(
             value = alarmThreshold,
             onValueChange = { alarmThreshold = it },
-            label = { Text("bar boost relativo — oltre questo valore lo schermo lampeggia") },
+            label = { Text("${pressure.label} boost relativo — oltre questo valore lo schermo lampeggia") },
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -124,14 +144,14 @@ fun SettingsScreen(
         )
         AccentButton(
             text = "Salva soglia",
-            onClick = { alarmThreshold.parseLocalizedFloat()?.let { onSaveAlarmThreshold(it.barToKpa()) } }
+            onClick = { alarmThreshold.parseLocalizedFloat()?.let { onSaveAlarmThreshold(pressure.toKpa(it)) } }
         )
 
         SectionLabel("Avviso motore freddo", topPadding = 28.dp)
         OutlinedTextField(
             value = coldOilThreshold,
             onValueChange = { coldOilThreshold = it },
-            label = { Text("°C olio — sotto questo valore compare \"Motore freddo, non tirare\"") },
+            label = { Text("${temperature.label} olio — sotto questo valore compare \"Motore freddo, non tirare\"") },
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,7 +159,7 @@ fun SettingsScreen(
         )
         AccentButton(
             text = "Salva soglia olio",
-            onClick = { coldOilThreshold.parseLocalizedFloat()?.let(onSaveColdOilThreshold) }
+            onClick = { coldOilThreshold.parseLocalizedFloat()?.let { onSaveColdOilThreshold(temperature.toC(it)) } }
         )
 
         SectionLabel("Dongle ELM327 (OBD-II Bluetooth)", topPadding = 28.dp)

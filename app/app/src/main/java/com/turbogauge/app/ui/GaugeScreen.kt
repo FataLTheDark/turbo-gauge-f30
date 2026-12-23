@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.data.BoostStats
 import com.turbogauge.app.data.GaugeDefaults
-import com.turbogauge.app.data.kpaToBar
 import com.turbogauge.app.ui.theme.NeonOrange
 import com.turbogauge.app.ui.theme.TextMuted
 import com.turbogauge.app.ui.theme.TextPrimary
@@ -72,6 +71,7 @@ private fun BoostStat(
     alignment: Alignment.Horizontal,
     modifier: Modifier
 ) {
+    val unit = LocalUnits.current.pressure
     Column(
         horizontalAlignment = alignment,
         modifier = modifier
@@ -80,11 +80,11 @@ private fun BoostStat(
     ) {
         Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text(
-            text = kpa?.let { "%.2f".format(it.kpaToBar()) } ?: "--",
+            text = kpa?.let { unit.number(it) } ?: "--",
             color = color,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold
         )
-        Text("bar", color = TextMuted, fontSize = 11.sp)
+        Text(unit.label, color = TextMuted, fontSize = 11.sp)
     }
 }

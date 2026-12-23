@@ -27,8 +27,8 @@ class AppUpdater(private val context: Context) {
 
     companion object {
         private const val TAG = "TurboGaugeUpdater"
-        private const val LATEST_RELEASE_URL =
-            "https://api.github.com/repos/FataLTheDark/turbo-gauge-f30/releases/latest"
+        private const val RELEASES_URL =
+            "https://api.github.com/repos/FataLTheDark/turbo-gauge-f30/releases"
         private const val TIMEOUT_MS = 10_000
 
         /** "v0.2.10" -> [0, 2, 10]; parti non numeriche ignorate. */
@@ -50,18 +50,36 @@ class AppUpdater(private val context: Context) {
     val installedVersion: String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
 
+    private fun fetchRelease(url: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        try {
+            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Note della release della versione installata ("Cosa c'è di nuovo"),
+     * o null se non raggiungibili o vuote.
+     */
+    suspend fun notesForInstalled(): String? = withContext(Dispatchers.IO) {
+        try {
+            fetchRelease("$RELEASES_URL/tags/v$installedVersion").optString("body").takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            Log.i(TAG, "Note di versione non disponibili", e)
+            null
+        }
+    }
+
     /** Ritorna l'aggiornamento se l'ultima release è più nuova, null altrimenti (anche senza rete). */
     suspend fun check(): AvailableUpdate? = withContext(Dispatchers.IO) {
         try {
-            val connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                setRequestProperty("Accept", "application/vnd.github+json")
-            }
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            connection.disconnect()
-
-            val release = JSONObject(body)
+            val release = fetchRelease("$RELEASES_URL/latest")
             val tag = release.getString("tag_name")
             if (!isNewer(tag, installedVersion)) return@withContext null
             val assets = release.getJSONArray("assets")

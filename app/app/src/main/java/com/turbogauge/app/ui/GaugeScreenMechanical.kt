@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turbogauge.app.R
-import com.turbogauge.app.data.barToKpa
+import com.turbogauge.app.data.PressureUnit
 import com.turbogauge.app.data.kpaToBar
 import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.GaugeAmber
@@ -42,9 +42,25 @@ import com.turbogauge.app.ui.theme.SurfacePanel
 import com.turbogauge.app.ui.theme.needleColorForBar
 import kotlin.math.roundToInt
 
-/** Valori (in bar) con tacca lunga + numero, come sui manometri meccanici da tuning. */
-private val MECH_MAJOR_BAR_VALUES = listOf(0f, 0.5f, 1f, 1.5f, 2f)
-private const val MECH_MINOR_STEP_BAR = 0.1f
+/**
+ * Scala del quadrante nell'unità scelta: valori con tacca lunga + numero
+ * (come sui manometri meccanici da tuning) e passo delle tacche corte.
+ */
+private class DialScale(val majors: List<Float>, val minorStep: Float, val labels: List<String>)
+
+private fun dialScale(unit: PressureUnit, maxKpa: Float): DialScale {
+    val max = unit.fromKpa(maxKpa) + 1e-3f
+    return when (unit) {
+        PressureUnit.BAR -> {
+            val majors = listOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f).filter { it <= max }
+            DialScale(majors, 0.1f, majors.map { "%.1f".format(it) })
+        }
+        PressureUnit.PSI -> {
+            val majors = (0..60 step 5).map { it.toFloat() }.filter { it <= max }
+            DialScale(majors, 1f, majors.map { it.toInt().toString() })
+        }
+    }
+}
 
 private val FaceHighlight = Color(0xFF16161A)
 private val NeedleHub = Color(0xFF1A1A1E)
@@ -89,10 +105,9 @@ fun GaugeScreenMechanical(
     val animated = rememberAnimatedBoost(boostKpa, minKpa, maxKpa)
     val textMeasurer = rememberTextMeasurer()
     val mLogo = ImageBitmap.imageResource(id = R.drawable.bmw_m_logo)
-    // Le etichette numeriche non cambiano mai: formattate una volta sola.
-    val majorLabels = remember {
-        MECH_MAJOR_BAR_VALUES.map { if (it == it.toInt().toFloat()) "${it.toInt()}.0" else "%.1f".format(it) }
-    }
+    val unit = LocalUnits.current.pressure
+    // La scala cambia solo se cambia l'unità: calcolata una volta sola.
+    val scale = remember(unit, maxKpa) { dialScale(unit, maxKpa) }
 
     Box(
         modifier = Modifier
@@ -112,8 +127,8 @@ fun GaugeScreenMechanical(
                     val center = Offset(size.width / 2, size.height / 2)
                     val faceRadius = outerRadius * 0.88f
 
-                    fun angleForBar(barValue: Float): Double = Math.toRadians(
-                        (GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * gaugeFraction(barValue.barToKpa(), minKpa, maxKpa)).toDouble()
+                    fun angleForKpa(kpa: Float): Double = Math.toRadians(
+                        (GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * gaugeFraction(kpa, minKpa, maxKpa)).toDouble()
                     )
 
                     val bezelBrush = Brush.sweepGradient(BezelColors, center = center)
@@ -128,28 +143,29 @@ fun GaugeScreenMechanical(
                     val minorTickInnerRadius = faceRadius * 0.83f
                     val labelRadius = faceRadius * 0.60f
 
-                    val majorHundredths = MECH_MAJOR_BAR_VALUES.map { Math.round(it * 100) }.toSet()
-                    val minTenth = Math.round(minKpa.kpaToBar() / MECH_MINOR_STEP_BAR)
-                    val maxTenth = Math.round(maxKpa.kpaToBar() / MECH_MINOR_STEP_BAR)
-                    val minorTicks = (minTenth..maxTenth)
-                        .map { it * MECH_MINOR_STEP_BAR }
+                    // Tacche nell'unità scelta, posizionate convertendo in kPa.
+                    val majorHundredths = scale.majors.map { Math.round(it * 100) }.toSet()
+                    val minStep = Math.ceil((unit.fromKpa(minKpa) / scale.minorStep).toDouble() - 1e-3).toInt()
+                    val maxStep = Math.floor((unit.fromKpa(maxKpa) / scale.minorStep).toDouble() + 1e-3).toInt()
+                    val minorTicks = (minStep..maxStep)
+                        .map { it * scale.minorStep }
                         .filter { Math.round(it * 100) !in majorHundredths }
-                        .map { bar ->
-                            val angle = angleForBar(bar)
+                        .map { value ->
+                            val angle = angleForKpa(unit.toKpa(value))
                             polar(center, minorTickInnerRadius, angle) to polar(center, tickOuterRadius, angle)
                         }
-                    val majorTicks = MECH_MAJOR_BAR_VALUES.map { bar ->
-                        val angle = angleForBar(bar)
+                    val majorTicks = scale.majors.map { value ->
+                        val angle = angleForKpa(unit.toKpa(value))
                         polar(center, majorTickInnerRadius, angle) to polar(center, tickOuterRadius, angle)
                     }
-                    val labels = MECH_MAJOR_BAR_VALUES.zip(majorLabels) { bar, text ->
+                    val labels = scale.majors.zip(scale.labels) { value, text ->
                         val layout = textMeasurer.measure(text, majorLabelStyle)
-                        val point = polar(center, labelRadius, angleForBar(bar))
+                        val point = polar(center, labelRadius, angleForKpa(unit.toKpa(value)))
                         layout to Offset(point.x - layout.size.width / 2f, point.y - layout.size.height / 2f)
                     }
 
                     // Etichette fisse impilate in alto, per lasciare libera la parte bassa.
-                    val barLabel = textMeasurer.measure("BAR", faceCaptionStyle)
+                    val barLabel = textMeasurer.measure(unit.label.uppercase(), faceCaptionStyle)
                     val barLabelTopLeft = Offset(
                         center.x - barLabel.size.width / 2f,
                         center.y - faceRadius * 0.32f - barLabel.size.height / 2f
@@ -185,7 +201,7 @@ fun GaugeScreenMechanical(
 
                         // Ago
                         val needleBar = animated.value.kpaToBar()
-                        val needleAngle = angleForBar(needleBar)
+                        val needleAngle = angleForKpa(animated.value)
                         val needleColor = needleColorForBar(needleBar, needleWarnStart, needleWarnEnd)
                         drawLine(
                             color = needleColor,

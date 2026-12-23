@@ -1,7 +1,17 @@
 package com.turbogauge.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.view.WindowManager
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import com.turbogauge.app.ui.LocalUnits
+import com.turbogauge.app.ui.TargetDashboard
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -42,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.turbogauge.app.data.GaugeDefaults
-import com.turbogauge.app.data.kpaToBar
 import com.turbogauge.app.net.ConnectionState
 import com.turbogauge.app.service.ConnectionForegroundService
 import com.turbogauge.app.ui.AllDataDashboard
@@ -106,6 +115,21 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     val coldOilThresholdC by viewModel.coldOilThresholdC.collectAsState()
     val dyno by viewModel.dyno.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val targets by viewModel.targets.collectAsState()
+    val units by viewModel.units.collectAsState()
+    val nightMode by viewModel.nightMode.collectAsState()
+    val whatsNew by viewModel.whatsNew.collectAsState()
+
+    // Modalità notte: abbassa la luminosità della finestra (se la radio lo
+    // permette) e, in ogni caso, scurisce tutto con un velo nero.
+    val activity = LocalContext.current as? Activity
+    LaunchedEffect(nightMode) {
+        activity?.window?.let { window ->
+            window.attributes = window.attributes.apply {
+                screenBrightness = if (nightMode) NIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
 
     // In modalità test il client sostituisce già il boost col valore dello
     // slider (allarme compreso): qui basta mostrare il quadrante come "attivo".
@@ -142,6 +166,7 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
             }
         }
     ) { padding ->
+        CompositionLocalProvider(LocalUnits provides units) {
         Box(modifier = Modifier.padding(padding)) {
             if (showSettings) {
                 SettingsScreen(
@@ -159,7 +184,10 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                     installedVersion = viewModel.installedVersion,
                     updateState = updateState,
                     onCheckUpdates = { viewModel.checkForUpdates() },
-                    onInstallUpdate = { viewModel.installUpdate() }
+                    onInstallUpdate = { viewModel.installUpdate() },
+                    units = units,
+                    onPressureUnit = { viewModel.setPressureUnit(it) },
+                    onTemperatureUnit = { viewModel.setTemperatureUnit(it) }
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -168,7 +196,12 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                         onInstall = { viewModel.installUpdate() },
                         onDismiss = { viewModel.dismissUpdate() }
                     )
-                    PresetTabs(selected = preset, onSelect = { viewModel.setPreset(it) })
+                    PresetTabs(
+                        selected = preset,
+                        onSelect = { viewModel.setPreset(it) },
+                        nightMode = nightMode,
+                        onToggleNight = { viewModel.toggleNightMode() }
+                    )
                     Row(modifier = Modifier.weight(1f)) {
                         Box(modifier = Modifier.weight(1f)) {
                             when (preset) {
@@ -183,6 +216,10 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                                     alarmThresholdKpa = config.alarmThresholdKpa,
                                     coolantC = telemetry?.coolantC,
                                     oilC = telemetry?.oilC
+                                )
+                                DashboardPreset.TARGET -> TargetDashboard(
+                                    readings = targets,
+                                    connected = connectionState == ConnectionState.CONNECTED
                                 )
                                 DashboardPreset.LOG -> RpmBoostLogDashboard(
                                     entries = rpmBoostLog,
@@ -223,6 +260,12 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                 }
             }
 
+            if (nightMode) {
+                // Velo scuro: non intercetta i tocchi, i pulsanti restano usabili.
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = NIGHT_DIM_ALPHA)))
+            }
+
+            // Il flash di overboost resta sopra il velo notte: deve vedersi sempre.
             if (flashAlpha.value > 0f) {
                 Box(
                     modifier = Modifier
@@ -231,14 +274,36 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                 )
             }
         }
+        }
+    }
+
+    whatsNew?.let { notes ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissWhatsNew() },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissWhatsNew() }) { Text("OK", fontWeight = FontWeight.Bold) }
+            },
+            title = { Text("Novità della versione ${viewModel.installedVersion}") },
+            text = {
+                Text(
+                    text = notes,
+                    fontSize = 15.sp,
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                )
+            }
+        )
     }
 }
+
+private const val NIGHT_BRIGHTNESS = 0.15f
+private const val NIGHT_DIM_ALPHA = 0.45f
 
 /** Striscia in alto quando c'è una nuova versione su GitHub (o durante il download). */
 @Composable
 private fun UpdateBanner(state: UpdateState, onInstall: () -> Unit, onDismiss: () -> Unit) {
     val text = when (state) {
-        is UpdateState.Available -> "Nuova versione ${state.update.versionName} disponibile"
+        is UpdateState.Available -> "Nuova versione ${state.update.versionName} disponibile" +
+            (firstNoteLine(state.update.notes)?.let { ": $it" } ?: "")
         is UpdateState.Downloading ->
             if (state.progress >= 0f) "Download ${state.update.versionName}… ${(state.progress * 100).roundToInt()}%"
             else "Download ${state.update.versionName}…"
@@ -262,9 +327,16 @@ private fun UpdateBanner(state: UpdateState, onInstall: () -> Unit, onDismiss: (
     }
 }
 
+/** Prima riga utile delle note di release (senza elenchi/markdown), per l'anteprima nel banner. */
+private fun firstNoteLine(notes: String): String? =
+    notes.lineSequence()
+        .map { it.trim().trimStart('-', '*', '#', ' ') }
+        .firstOrNull { it.isNotBlank() }
+
 /** Banner "Motore freddo, non tirare" con la temperatura olio attuale e quella da raggiungere. */
 @Composable
 private fun ColdEngineWarning(oilC: Float, thresholdC: Float, modifier: Modifier = Modifier) {
+    val temperature = LocalUnits.current.temperature
     Column(
         modifier = modifier.padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -277,7 +349,7 @@ private fun ColdEngineWarning(oilC: Float, thresholdC: Float, modifier: Modifier
             letterSpacing = 1.sp
         )
         Text(
-            text = "Olio ${oilC.roundToInt()} °C · attendi ${thresholdC.roundToInt()} °C",
+            text = "Olio ${temperature.format(oilC)} · attendi ${temperature.format(thresholdC)}",
             color = TextPrimary.copy(alpha = 0.85f),
             fontSize = 13.sp
         )
@@ -308,7 +380,7 @@ private fun TestBoostSlider(testBoostKpa: Float, onTestBoostChange: (Float) -> U
             letterSpacing = 2.sp
         )
         Text(
-            text = "%.2f bar".format(testBoostKpa.kpaToBar()),
+            text = LocalUnits.current.pressure.format(testBoostKpa),
             color = TextPrimary,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
