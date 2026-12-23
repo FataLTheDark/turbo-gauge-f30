@@ -26,8 +26,9 @@ android {
         applicationId = "com.turbogauge.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // Ogni release su GitHub: alzare entrambi e usare il tag "v<versionName>".
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {

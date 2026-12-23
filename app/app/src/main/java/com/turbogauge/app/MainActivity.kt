@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,6 +59,7 @@ import com.turbogauge.app.ui.theme.TextMuted
 import com.turbogauge.app.ui.theme.TextPrimary
 import com.turbogauge.app.ui.theme.TurboGaugeTheme
 import com.turbogauge.app.viewmodel.GaugeViewModel
+import com.turbogauge.app.viewmodel.UpdateState
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -103,6 +105,7 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
     val selectedElm327Address by viewModel.selectedElm327Address.collectAsState()
     val coldOilThresholdC by viewModel.coldOilThresholdC.collectAsState()
     val dyno by viewModel.dyno.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     // In modalità test il client sostituisce già il boost col valore dello
     // slider (allarme compreso): qui basta mostrare il quadrante come "attivo".
@@ -152,10 +155,19 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                     onToggleTestMode = { viewModel.setTestMode(it) },
                     pairedElm327Devices = { viewModel.pairedElm327Devices() },
                     selectedElm327Address = selectedElm327Address,
-                    onSelectElm327Device = { viewModel.selectElm327Device(it) }
+                    onSelectElm327Device = { viewModel.selectElm327Device(it) },
+                    installedVersion = viewModel.installedVersion,
+                    updateState = updateState,
+                    onCheckUpdates = { viewModel.checkForUpdates() },
+                    onInstallUpdate = { viewModel.installUpdate() }
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    UpdateBanner(
+                        state = updateState,
+                        onInstall = { viewModel.installUpdate() },
+                        onDismiss = { viewModel.dismissUpdate() }
+                    )
                     PresetTabs(selected = preset, onSelect = { viewModel.setPreset(it) })
                     Row(modifier = Modifier.weight(1f)) {
                         Box(modifier = Modifier.weight(1f)) {
@@ -217,6 +229,34 @@ fun TurboGaugeApp(viewModel: GaugeViewModel = viewModel()) {
                         .fillMaxSize()
                         .background(Color.White.copy(alpha = flashAlpha.value))
                 )
+            }
+        }
+    }
+}
+
+/** Striscia in alto quando c'è una nuova versione su GitHub (o durante il download). */
+@Composable
+private fun UpdateBanner(state: UpdateState, onInstall: () -> Unit, onDismiss: () -> Unit) {
+    val text = when (state) {
+        is UpdateState.Available -> "Nuova versione ${state.update.versionName} disponibile"
+        is UpdateState.Downloading ->
+            if (state.progress >= 0f) "Download ${state.update.versionName}… ${(state.progress * 100).roundToInt()}%"
+            else "Download ${state.update.versionName}…"
+        is UpdateState.Failed -> "Download di ${state.update.versionName} non riuscito"
+        else -> return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MBlue)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Text(text, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (state !is UpdateState.Downloading) {
+            TextButton(onClick = onDismiss) { Text("Più tardi", color = TextPrimary) }
+            TextButton(onClick = onInstall) {
+                Text(if (state is UpdateState.Failed) "Riprova" else "Aggiorna", color = TextPrimary, fontWeight = FontWeight.Bold)
             }
         }
     }

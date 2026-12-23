@@ -8,9 +8,23 @@ import com.turbogauge.app.data.RpmBoostLog
 import com.turbogauge.app.net.APP_PREFS_NAME
 import com.turbogauge.app.net.TurboGaugeConnectionManager
 import com.turbogauge.app.ui.DashboardPreset
+import androidx.lifecycle.viewModelScope
+import com.turbogauge.app.net.AppUpdater
+import com.turbogauge.app.net.AvailableUpdate
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** Stato dell'auto-aggiornamento mostrato nel banner e in Impostazioni. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val update: AvailableUpdate) : UpdateState
+    data class Downloading(val update: AvailableUpdate, val progress: Float) : UpdateState
+    data class Failed(val update: AvailableUpdate) : UpdateState
+}
 
 private const val KEY_PRESET = "dashboard_preset"
 private const val KEY_COLD_OIL_THRESHOLD = "cold_oil_threshold_c"
@@ -107,6 +121,57 @@ class GaugeViewModel(application: Application) : AndroidViewModel(application) {
     val rpmBoostLog = RpmBoostLog.entries
 
     fun resetRpmBoostLog() = RpmBoostLog.reset()
+
+    // ===== Auto-aggiornamento da GitHub Release =====
+
+    private val updater = AppUpdater(application)
+    val installedVersion: String = updater.installedVersion
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    init {
+        checkForUpdates()
+    }
+
+    fun checkForUpdates() {
+        val current = _updateState.value
+        if (current is UpdateState.Checking || current is UpdateState.Downloading) return
+        _updateState.value = UpdateState.Checking
+        viewModelScope.launch {
+            _updateState.value = updater.check()?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate
+        }
+    }
+
+    /** Scarica e avvia l'installazione; se manca il permesso apre prima le impostazioni di sistema. */
+    fun installUpdate() {
+        val update = when (val s = _updateState.value) {
+            is UpdateState.Available -> s.update
+            is UpdateState.Failed -> s.update
+            else -> return
+        }
+        if (!updater.canInstall()) {
+            // Al ritorno dalle impostazioni si ripreme "Aggiorna".
+            updater.openInstallPermissionSettings()
+            return
+        }
+        _updateState.value = UpdateState.Downloading(update, 0f)
+        viewModelScope.launch {
+            try {
+                val apk = updater.download(update) { progress ->
+                    _updateState.value = UpdateState.Downloading(update, progress)
+                }
+                _updateState.value = UpdateState.Available(update)
+                updater.install(apk)
+            } catch (e: Exception) {
+                _updateState.value = UpdateState.Failed(update)
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _updateState.value = UpdateState.Idle
+    }
 
     // ===== Scelta del dongle ELM327 =====
 

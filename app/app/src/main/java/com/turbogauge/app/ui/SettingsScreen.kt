@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -36,6 +37,7 @@ import com.turbogauge.app.ui.theme.BgVoid
 import com.turbogauge.app.ui.theme.MBlue
 import com.turbogauge.app.ui.theme.TextMuted
 import com.turbogauge.app.ui.theme.TextPrimary
+import com.turbogauge.app.viewmodel.UpdateState
 import kotlin.math.roundToInt
 
 /**
@@ -54,7 +56,11 @@ fun SettingsScreen(
     onToggleTestMode: (Boolean) -> Unit,
     pairedElm327Devices: () -> List<Pair<String, String>>,
     selectedElm327Address: String?,
-    onSelectElm327Device: (String) -> Unit
+    onSelectElm327Device: (String) -> Unit,
+    installedVersion: String,
+    updateState: UpdateState,
+    onCheckUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit
 ) {
     // La config è salvata in kPa; qui si mostra e si accetta input in bar.
     // Chiavi sui singoli valori: gli aggiornamenti del barometro non devono
@@ -230,6 +236,25 @@ fun SettingsScreen(
             text = "Salva baseline",
             onClick = { baseline.parseLocalizedFloat()?.let { onSaveBaseline(it.barToKpa()) } }
         )
+
+        SectionLabel("Aggiornamenti", topPadding = 28.dp)
+        InfoText(
+            "Versione installata: $installedVersion. " + when (updateState) {
+                UpdateState.Idle -> ""
+                UpdateState.Checking -> "Controllo in corso…"
+                UpdateState.UpToDate -> "È l'ultima (o la rete non è disponibile)."
+                is UpdateState.Available -> "Disponibile la ${updateState.update.versionName}."
+                is UpdateState.Downloading -> "Download della ${updateState.update.versionName} in corso…"
+                is UpdateState.Failed -> "Download della ${updateState.update.versionName} non riuscito."
+            }
+        )
+        Row {
+            AccentButton(text = "Controlla aggiornamenti", onClick = onCheckUpdates)
+            if (updateState is UpdateState.Available || updateState is UpdateState.Failed) {
+                Spacer(modifier = Modifier.width(8.dp))
+                AccentButton(text = "Aggiorna", onClick = onInstallUpdate)
+            }
+        }
         Spacer(modifier = Modifier.height(24.dp))
     }
 }
