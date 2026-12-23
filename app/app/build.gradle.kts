@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Chiave di firma release: MAI nel repository. Si legge da
+// ~/.turbogauge-signing/keystore.properties (PC di sviluppo) oppure dalle
+// variabili d'ambiente SIGNING_* (es. GitHub Actions con i Secrets).
+// Tutte le versioni pubblicate vanno firmate con questa stessa chiave,
+// altrimenti Android rifiuta l'aggiornamento.
+val signingProps = Properties().apply {
+    val file = File(System.getProperty("user.home"), ".turbogauge-signing/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun signingValue(key: String, env: String): String? = signingProps.getProperty(key) ?: System.getenv(env)
+val releaseStoreFile = signingValue("storeFile", "SIGNING_STORE_FILE")
 
 android {
     namespace = "com.turbogauge.app"
@@ -16,9 +30,22 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "SIGNING_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "SIGNING_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Senza chiave (es. chi clona il repo) la release resta non firmata.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
